@@ -42,24 +42,36 @@ export function providerWindows(snapshot: UsageSnapshot): UsageWindow[] {
   return snapshot.windows ?? [snapshot.primary, snapshot.secondary].filter((window): window is UsageWindow => !!window);
 }
 
-/** A provider's own name for a window, for a person. */
-function kindLabel(kind: string, minutes: number | undefined): string {
-  const span = minutes === 300 ? t("5 hours") : minutes === 10_080 ? t("Week") : windowName((minutes ?? 0) * 60);
-  // Claude: a week per model family beside the shared ones.
-  const family = /^seven_day_(.+)$/.exec(kind)?.[1];
-  if (family) return t("{model} week", { model: family.replace(/_/g, " ") });
-  // Antigravity: Gemini models and the others (Claude, GPT) are counted apart.
-  if (kind.startsWith("gemini-")) return span;
-  if (kind.startsWith("3p-")) return t("Others · {span}", { span });
-  return span;
+/** Rings drawn together: one bucket of an account's limits, shortest window outermost. */
+export type Cluster = { /** Whose bucket it is when it is not the account's shared one: "fable", "Others". */ caption: string | null; windows: UsageWindow[] };
+
+function spanName(minutes: number | undefined): string {
+  return minutes === 300 ? t("5 hours") : minutes === 10_080 ? t("Week") : windowName((minutes ?? 0) * 60);
+}
+
+/**
+ * A provider's reading as clusters: the limits every model shares first, then
+ * each bucket that counts apart. Claude has a week per model family beside
+ * the shared ones (`seven_day_opus`, a newer model's); Antigravity counts
+ * Gemini models and the others (`3p-…`) apart.
+ */
+export function quotaClusters(quota: QuotaSnapshot): Cluster[] {
+  const shared: UsageWindow[] = [];
+  const apart = new Map<string, UsageWindow[]>();
+  const measured = quota.windows.filter((window) => window.usedPercent !== undefined).sort((a, b) => (a.windowMinutes ?? Number.MAX_SAFE_INTEGER) - (b.windowMinutes ?? Number.MAX_SAFE_INTEGER));
+  for (const window of measured) {
+    const family = /^seven_day_(.+)$/.exec(window.kind)?.[1];
+    const caption = family ? family.replace(/_/g, " ") : window.kind.startsWith("3p-") ? t("Others") : null;
+    const entry: UsageWindow = { label: spanName(window.windowMinutes), usedPercent: window.usedPercent ?? 0, windowSeconds: (window.windowMinutes ?? 0) * 60, ...(window.resetsAt !== undefined ? { resetAtUnix: window.resetsAt } : {}) };
+    if (caption === null) shared.push(entry);
+    else apart.set(caption, [...(apart.get(caption) ?? []), entry]);
+  }
+  return [...(shared.length > 0 ? [{ caption: null, windows: shared }] : []), ...[...apart].map(([caption, windows]) => ({ caption, windows }))];
 }
 
 /** Every measured window of a provider's reading, shortest first. */
 export function quotaWindows(quota: QuotaSnapshot): UsageWindow[] {
-  return quota.windows
-    .filter((window) => window.usedPercent !== undefined)
-    .sort((a, b) => (a.windowMinutes ?? Number.MAX_SAFE_INTEGER) - (b.windowMinutes ?? Number.MAX_SAFE_INTEGER))
-    .map((window) => ({ label: kindLabel(window.kind, window.windowMinutes), usedPercent: window.usedPercent ?? 0, windowSeconds: (window.windowMinutes ?? 0) * 60, ...(window.resetsAt !== undefined ? { resetAtUnix: window.resetsAt } : {}) }));
+  return quotaClusters(quota).flatMap((cluster) => cluster.windows);
 }
 
 /** The least left among windows: what stops the account first. */
@@ -68,37 +80,60 @@ export function tightestLeft(windows: UsageWindow[]): number | null {
   return Math.max(0, Math.min(...windows.map((window) => 100 - window.usedPercent)));
 }
 
-function Bar({ left }: { left: number }) {
-  return (
-    <span aria-hidden="true" className={`usage-bar ${left < 25 ? "low" : left < 50 ? "mid" : ""}`}>
-      <i style={{ width: `${Math.max(0, Math.min(100, left))}%` }} />
-    </span>
-  );
-}
+const leftOf = (window: UsageWindow) => Math.max(0, Math.min(100, Math.round(100 - window.usedPercent)));
+const tone = (left: number) => (left < 25 ? "low" : left < 50 ? "mid" : "");
 
-function WindowRow({ window, fetchedAtUnixMs, now }: { window: UsageWindow; fetchedAtUnixMs: number; now: number }) {
-  const left = Math.max(0, Math.round(100 - window.usedPercent));
+/** What a window says in words: how much is left, when it refills, how long it lasts. */
+function windowNote(window: UsageWindow, fetchedAtUnixMs: number, now: number): { text: string; warn: boolean } {
+  const left = leftOf(window);
   const reset = resetTime(window, fetchedAtUnixMs);
   const refill = reset !== null && reset > now ? reset - now : null;
   const lasts = lastsFor(window, fetchedAtUnixMs, now);
   // "Lasts" only matters when it is sooner than the refill.
   const short = lasts !== null && refill !== null && lasts < refill;
-  const note = left === 0 ? (refill !== null ? t("back in {time}", { time: untilText(refill) }) : t("used up")) : short ? t("lasts {time} at this pace", { time: untilText(lasts) }) : refill !== null ? t("refills in {time}", { time: untilText(refill) }) : "";
-  const title = [t("{percent}% left of 100", { percent: left }), refill !== null ? t("refills in {time}", { time: untilText(refill) }) : null, lasts !== null ? (short ? t("at the pace so far it runs out in {time}, before the refill", { time: untilText(lasts) }) : t("at the pace so far it lasts until the refill")) : null].filter(Boolean).join(" · ");
+  const text = left === 0 ? (refill !== null ? t("back in {time}", { time: untilText(refill) }) : t("used up")) : short ? t("lasts {time} at this pace", { time: untilText(lasts) }) : refill !== null ? t("refills in {time}", { time: untilText(refill) }) : "";
+  return { text, warn: short || left === 0 };
+}
+
+/**
+ * A cluster as concentric rings, the shortest window outermost, each filled
+ * by what is left of 100. The middle holds the provider's logo, or for a
+ * bucket of its own the least it has left.
+ */
+function Rings({ cluster, provider, fetchedAtUnixMs, now }: { cluster: Cluster; provider: Provider; fetchedAtUnixMs: number; now: number }) {
+  const rings = cluster.windows.slice(0, 3);
+  const least = tightestLeft(cluster.windows) ?? 0;
+  const title = cluster.windows
+    .map((window) => {
+      const note = windowNote(window, fetchedAtUnixMs, now).text;
+      return `${cluster.caption ? `${cluster.caption} · ` : ""}${windowTitle(window)}: ${t("{percent}% left of 100", { percent: leftOf(window) })}${note ? ` · ${note}` : ""}`;
+    })
+    .join("\n");
   return (
-    <div className="usage-window" title={title}>
-      <span className="usage-window-name">{windowTitle(window)}</span>
-      <Bar left={left} />
-      <b>{left}</b>
-      <span className={`usage-window-note ${short || left === 0 ? "warn" : ""}`}>{note}</span>
-    </div>
+    <span aria-label={title} className="usage-rings" role="img" title={title}>
+      <svg aria-hidden="true" height="46" viewBox="0 0 46 46" width="46">
+        {rings.map((window, index) => {
+          const r = 21 - index * 4.5;
+          const around = 2 * Math.PI * r;
+          const left = leftOf(window);
+          return (
+            <g key={index}>
+              <circle className="usage-ring-track" cx="23" cy="23" fill="none" r={r} strokeWidth="3" />
+              <circle className={`usage-ring-fill ${tone(left)}`} cx="23" cy="23" fill="none" r={r} strokeDasharray={`${(around * left) / 100} ${around}`} strokeLinecap="round" strokeWidth="3" transform="rotate(-90 23 23)" />
+            </g>
+          );
+        })}
+      </svg>
+      <span aria-hidden="true" className="usage-rings-middle">{cluster.caption === null ? <ProviderLogo provider={provider} size={rings.length > 2 ? 14 : 18} /> : <b className={tone(least)}>{Math.round(least)}</b>}</span>
+      {cluster.caption !== null && <span aria-hidden="true" className="usage-rings-caption">{cluster.caption}</span>}
+    </span>
   );
 }
 
 /** How often the accounts that are not the active one are asked again. */
 const OTHER_ACCOUNTS_EVERY_MS = 5 * 60_000;
 
-type Entry = { key: string; provider: Provider; /** The account's name, when its provider has more than one. */ account: string | null; isDefault: boolean; plan?: string | undefined; limitReached: boolean; fetchedAtUnixMs: number; windows: UsageWindow[] };
+type Entry = { key: string; provider: Provider; /** The account's name, when its provider has more than one. */ account: string | null; isDefault: boolean; plan?: string | undefined; limitReached: boolean; fetchedAtUnixMs: number; clusters: Cluster[] };
 
 export function UsagePanel() {
   const usage = useStore((s) => s.usage);
@@ -113,7 +148,6 @@ export function UsagePanel() {
     const ask = () => {
       for (const key of wanted.split(",")) {
         const [provider, id] = key.split(":") as [Provider, string];
-        // The main account is asked for by naming none.
         void api.providerQuota(provider, id)
           .then((quota) => {
             if (quota && !stopped) setOthers((before) => ({ ...before, [key]: quota }));
@@ -137,44 +171,63 @@ export function UsagePanel() {
     const snapshot = usage[provider];
     const quota = quotas[provider];
     // The active account: every measured window when there is a reading, else what a refusal said.
-    const measured = quota ? quotaWindows(quota) : [];
-    const windows = measured.length > 0 ? measured : snapshot ? providerWindows(snapshot) : [];
-    if (windows.length > 0) {
-      entries.push({ key: `${provider}:active`, provider, account: many && active ? accountName(active) : null, isDefault: true, plan: snapshot?.planType ?? quota?.plan, limitReached: snapshot?.limitReached ?? false, fetchedAtUnixMs: (measured.length > 0 ? quota?.observedAtUnixMs : snapshot?.fetchedAtUnixMs) ?? Date.now(), windows });
+    const measured = quota ? quotaClusters(quota) : [];
+    const clusters = measured.length > 0 ? measured : snapshot && providerWindows(snapshot).length > 0 ? [{ caption: null, windows: providerWindows(snapshot) }] : [];
+    if (clusters.length > 0) {
+      entries.push({ key: `${provider}:active`, provider, account: many && active ? accountName(active) : null, isDefault: true, plan: snapshot?.planType ?? quota?.plan, limitReached: snapshot?.limitReached ?? false, fetchedAtUnixMs: (measured.length > 0 ? quota?.observedAtUnixMs : snapshot?.fetchedAtUnixMs) ?? Date.now(), clusters });
     }
     for (const account of list) {
       if (account.active) continue;
       const reading = others[`${provider}:${account.id}`];
-      const read = reading ? quotaWindows(reading) : [];
-      if (reading && read.length > 0) entries.push({ key: `${provider}:${account.id}`, provider, account: accountName(account), isDefault: false, plan: reading.plan, limitReached: reading.status === "rejected", fetchedAtUnixMs: reading.observedAtUnixMs, windows: read });
+      const read = reading ? quotaClusters(reading) : [];
+      if (reading && read.length > 0) entries.push({ key: `${provider}:${account.id}`, provider, account: accountName(account), isDefault: false, plan: reading.plan, limitReached: reading.status === "rejected", fetchedAtUnixMs: reading.observedAtUnixMs, clusters: read });
     }
   }
   if (entries.length === 0) return null;
   const now = Date.now();
-  const each = entries.map((entry) => tightestLeft(entry.windows) ?? 0);
+  const all = (entry: Entry) => entry.clusters.flatMap((cluster) => cluster.windows);
+  const each = entries.map((entry) => tightestLeft(all(entry)) ?? 0);
   const total = Math.round(each.reduce((sum, left) => sum + left, 0) / each.length);
   return (
     <section aria-label={t("Usage left")} className="usage-panel">
       {entries.length > 1 && (
         <div className="usage-total" title={t("The average of what each account has left before its tightest limit. 100 is everything, 0 is nothing.")}>
           <span className="usage-total-name">{t("Usage left")}</span>
-          <Bar left={total} />
+          <span aria-hidden="true" className={`usage-bar ${tone(total)}`}>
+            <i style={{ width: `${total}%` }} />
+          </span>
           <b>{total}</b>
         </div>
       )}
-      {entries.map((entry) => (
-        <div className={`usage-provider ${entry.limitReached ? "limit" : ""}`} key={entry.key}>
-          <div className="usage-provider-head sidebar-meter-name" title={t("{provider}, account-wide. Details in a session's Context tab.", { provider: PROVIDER_LABELS[entry.provider] })}>
-            <ProviderLogo provider={entry.provider} size={16} />
-            <strong>{entry.account ?? PROVIDER_LABELS[entry.provider]}</strong>
-            {entry.account && entry.isDefault && <span className="chip small chip-accent">{t("Default")}</span>}
-            {entry.limitReached ? <span className="usage-plan warn">{t("limit reached")}</span> : entry.plan && <span className="usage-plan">{entry.plan}</span>}
+      {entries.map((entry) => {
+        const windows = all(entry);
+        // The line under the name is the limit that stops this account first.
+        const tightest = windows.reduce((least, window) => (window.usedPercent > least.usedPercent ? window : least), windows[0] as UsageWindow);
+        const note = windowNote(tightest, entry.fetchedAtUnixMs, now);
+        return (
+          <div className={`usage-account ${entry.limitReached ? "limit" : ""}`} key={entry.key}>
+            <span className="usage-account-rings">
+              {entry.clusters.map((cluster, index) => (
+                <Rings cluster={cluster} fetchedAtUnixMs={entry.fetchedAtUnixMs} key={cluster.caption ?? index} now={now} provider={entry.provider} />
+              ))}
+            </span>
+            <span className="usage-account-text">
+              <strong className="sidebar-meter-name">
+                {entry.account ?? PROVIDER_LABELS[entry.provider]}
+                {entry.account && entry.isDefault && <span className="usage-default" title={t("Default")} />}
+              </strong>
+              <span className="usage-account-figures">
+                {entry.clusters[0]?.windows.map((window, index) => (
+                  <span className="usage-figure" key={index}>
+                    <b className={tone(leftOf(window))}>{leftOf(window)}</b> {windowTitle(window)}
+                  </span>
+                ))}
+              </span>
+              <span className={`usage-account-note ${note.warn || entry.limitReached ? "warn" : ""}`}>{entry.limitReached ? t("limit reached") : note.text}</span>
+            </span>
           </div>
-          {entry.windows.map((window, index) => (
-            <WindowRow fetchedAtUnixMs={entry.fetchedAtUnixMs} key={`${window.label ?? ""}-${window.windowSeconds}-${index}`} now={now} window={window} />
-          ))}
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }

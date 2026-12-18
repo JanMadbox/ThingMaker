@@ -31,7 +31,14 @@ describe("the sidebar footer", () => {
     expect(screen.getByAltText("Codex logo")).toBeTruthy();
     expect(container.querySelector(".sidebar-meter-name")?.textContent).toBe("Codex");
     // Each window on the same 0 to 100 scale: what is left, not what is used.
-    expect([...container.querySelectorAll(".usage-window b")].map((node) => node.textContent)).toEqual(["96", "92"]);
+    expect([...container.querySelectorAll(".usage-figure b")].map((node) => node.textContent)).toEqual(["96", "92"]);
+  });
+
+  it("shows a limit that counts apart (a model's own week) as its own ring", () => {
+    act(() => useStore.setState({ quotas: { claude: { provider: "claude", status: "allowed", observedAtUnixMs: Date.now(), windows: [{ kind: "five_hour", usedPercent: 10, windowMinutes: 300 }, { kind: "seven_day", usedPercent: 20, windowMinutes: 10_080 }, { kind: "seven_day_fable", usedPercent: 70, windowMinutes: 10_080 }] } } } as never));
+    const { container } = render(<Sidebar />);
+    expect([...container.querySelectorAll(".usage-rings-caption")].map((node) => node.textContent)).toEqual(["fable"]);
+    expect(container.querySelector(".usage-rings-middle b")?.textContent).toBe("30");
   });
 
   it("drops the update dot once Providers has been opened, until a newer release", () => {
