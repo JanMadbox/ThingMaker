@@ -47,14 +47,20 @@ export type TeamsFile = { format: typeof TEAMS_FORMAT; version: number; exported
 /** What a file holds once read. */
 export type TeamsFileContent = { teams: TeamFileEntry[]; helpers: FileHelper[] };
 
+/** A member without its account: an account is this computer's own sign-in, never part of a file. */
+export function withoutAccount<T extends { account?: string }>(member: T): Omit<T, "account"> {
+  const { account: _account, ...rest } = member;
+  return rest;
+}
+
 /** The file for these teams and helpers, pretty-printed so it can be read and edited by hand. */
 export function exportTeams(presets: readonly TeamPreset[], helpers: readonly HelperPreset[] = [], now = new Date()): string {
   const file: TeamsFile = {
     format: TEAMS_FORMAT,
     version: presets.some((preset) => preset.orchestrator.resources !== undefined || preset.combo.workers.some((worker) => worker.resources !== undefined)) || helpers.some((helper) => helper.worker.resources !== undefined) ? TEAMS_VERSION : 1,
     exportedAt: now.toISOString(),
-    teams: presets.map((preset) => ({ name: preset.name, orchestrator: { ...preset.orchestrator }, combo: { workers: preset.combo.workers.map((worker) => ({ ...worker })), nativeSubagents: preset.combo.nativeSubagents, ...(preset.combo.agentChat && preset.combo.agentChat !== DEFAULT_AGENT_CHAT ? { agentChat: preset.combo.agentChat } : {}) } })),
-    ...(helpers.length > 0 ? { helpers: helpers.map((helper) => ({ ...helper.worker, name: helper.name })) } : {}),
+    teams: presets.map((preset) => ({ name: preset.name, orchestrator: withoutAccount(preset.orchestrator), combo: { workers: preset.combo.workers.map(withoutAccount), nativeSubagents: preset.combo.nativeSubagents, ...(preset.combo.agentChat && preset.combo.agentChat !== DEFAULT_AGENT_CHAT ? { agentChat: preset.combo.agentChat } : {}) } })),
+    ...(helpers.length > 0 ? { helpers: helpers.map((helper) => ({ ...withoutAccount(helper.worker), name: helper.name })) } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -297,8 +303,9 @@ function hash(textValue: string): string {
   return a.toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
 }
 
-function memberContent<T extends { wanted?: unknown; uses?: unknown; name?: string }>(member: T, keepName: boolean) {
-  const { wanted: _wanted, uses: _uses, ...rest } = member;
+function memberContent<T extends { wanted?: unknown; uses?: unknown; name?: string; account?: unknown }>(member: T, keepName: boolean) {
+  // The account is this computer's choice, not part of what the team is.
+  const { wanted: _wanted, uses: _uses, account: _account, ...rest } = member;
   if (keepName) return rest;
   const { name: _name, ...unnamed } = rest;
   return unnamed;
@@ -360,7 +367,7 @@ function memberUses(member: WorkerSlot | OrchestratorChoice, lookup: ResourceNam
 
 /** A member for a catalog file: no ids, no account choices, local model names left out. */
 function catalogMember<T extends WorkerSlot | OrchestratorChoice>(member: T, lookup: ResourceNameLookup, unnamed: Set<string>): Omit<T, "resources" | "wanted"> & { uses?: ResourceNames } {
-  const { resources: _resources, wanted: _wanted, ...rest } = member;
+  const { resources: _resources, wanted: _wanted, account: _account, ...rest } = member as T & { account?: string };
   const uses = memberUses(member, lookup, unnamed);
   // A local model's name is this computer's; the installer picks one of its own.
   const { model: _model, ...withoutModel } = rest as typeof rest & { model?: string };

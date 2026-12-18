@@ -127,8 +127,8 @@ impl WorkerLauncher for MockLauncher {
 fn team() -> Combo {
     Combo {
         workers: vec![
-            WorkerSlot { name: "luna".into(), provider: Provider::Codex, model: Some("gpt-6-luna".into()), effort: Some("low".into()), capabilities: vec!["image".into(), "fast".into(), "code".into()], note: Some("images and quick edits".into()), prompt: None, resources: None },
-            WorkerSlot { name: "sonnet".into(), provider: Provider::Claude, model: Some("sonnet".into()), effort: None, capabilities: vec!["code".into(), "review".into()], note: None, prompt: None, resources: None },
+            WorkerSlot { name: "luna".into(), provider: Provider::Codex, model: Some("gpt-6-luna".into()), effort: Some("low".into()), capabilities: vec!["image".into(), "fast".into(), "code".into()], note: Some("images and quick edits".into()), prompt: None, resources: None, account: None },
+            WorkerSlot { name: "sonnet".into(), provider: Provider::Claude, model: Some("sonnet".into()), effort: None, capabilities: vec!["code".into(), "review".into()], note: None, prompt: None, resources: None, account: None },
         ],
         native_subagents: false,
         ..Default::default()
@@ -511,7 +511,7 @@ async fn a_free_worker_takes_the_next_job_and_closes_once_idle() {
 async fn local_jobs_take_turns_on_the_one_gpu() {
     let Some((delegation, launcher, _)) = service(&[]) else { return };
     let dir = tempfile::tempdir().unwrap();
-    let slot = |name: &str| WorkerSlot { name: name.into(), provider: Provider::Local, model: Some("@agent/qwen3:8b".into()), effort: None, capabilities: vec!["code".into()], note: None, prompt: None, resources: None };
+    let slot = |name: &str| WorkerSlot { name: name.into(), provider: Provider::Local, model: Some("@agent/qwen3:8b".into()), effort: None, capabilities: vec!["code".into()], note: None, prompt: None, resources: None, account: None };
     delegation.register("lm-o", Provider::Local, dir.path().to_path_buf(), Combo { workers: vec![slot("first"), slot("second")], native_subagents: false, ..Default::default() });
     let task = |worker: &str| serde_json::from_value::<thingmaker_supervisor::delegation::jobs::DelegateArgs>(json!({ "task": "tidy the notes", "worker": worker })).unwrap();
     let one = delegation.delegate("lm-o", task("first")).unwrap();
@@ -681,7 +681,7 @@ async fn a_local_member_is_left_out_of_the_chat_unless_the_team_lets_it_in() {
     let Some((service, launcher, _)) = service(&[]) else { return };
     let dir = tempfile::tempdir().unwrap();
     let mut combo = team();
-    combo.workers.push(WorkerSlot { name: "qwen".into(), provider: Provider::Local, model: Some("@agent/qwen3:8b".into()), effort: None, capabilities: vec!["code".into()], note: None, prompt: None, resources: None });
+    combo.workers.push(WorkerSlot { name: "qwen".into(), provider: Provider::Local, model: Some("@agent/qwen3:8b".into()), effort: None, capabilities: vec!["code".into()], note: None, prompt: None, resources: None, account: None });
     let token = service.register("lead", Provider::Claude, dir.path().into(), combo.clone());
     let lead = service.caller_for_token(&token).unwrap();
     let job = service.delegate("lead", DelegateArgs { task: "Tidy the notes".into(), worker: Some("qwen".into()), ..Default::default() }).unwrap();
@@ -843,7 +843,7 @@ async fn a_gemini_member_has_one_way_into_the_chat_and_the_teams_setting_decides
     let Some((service, launcher, _)) = service(&[]) else { return };
     let dir = tempfile::tempdir().unwrap();
     let mut combo = team();
-    combo.workers.push(WorkerSlot { name: "flash".into(), provider: Provider::Gemini, model: None, effort: None, capabilities: vec!["code".into()], note: None, prompt: None, resources: None });
+    combo.workers.push(WorkerSlot { name: "flash".into(), provider: Provider::Gemini, model: None, effort: None, capabilities: vec!["code".into()], note: None, prompt: None, resources: None, account: None });
     // Gemini leads this team, which it does on native ACP with the team
     // server: it has the tools, like any other leader.
     let token = service.register("lead", Provider::Gemini, dir.path().into(), combo.clone());

@@ -26,6 +26,8 @@ pub const DEFAULT_ACCOUNT: &str = "default";
 pub const ACCOUNTS_SETTING: &str = "accounts";
 /// The setting that names each provider's active account (scope: provider).
 pub const ACTIVE_ACCOUNT_SETTING: &str = "activeAccount";
+/// The name the person gave their own (main) account, per provider. Unset: "Main account".
+pub const MAIN_ACCOUNT_LABEL_SETTING: &str = "mainAccountLabel";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

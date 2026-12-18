@@ -16,5 +16,6 @@ import { setup } from "./setup";
 import { quick } from "./quick";
 import { crew } from "./crew";
 import { catalogs } from "./catalogs";
+import { teamModels } from "./teamModels";
 
-export const es: Record<string, string> = { ...logic, ...session, ...settings, ...shell, ...bigthing, ...ultrareview, ...local, ...accounts, ...memberResources, ...setup, ...quick, ...voice, ...crew, ...catalogs };
+export const es: Record<string, string> = { ...logic, ...session, ...settings, ...shell, ...bigthing, ...ultrareview, ...local, ...accounts, ...memberResources, ...setup, ...quick, ...voice, ...crew, ...catalogs, ...teamModels };

@@ -6,7 +6,7 @@
  * hands both back.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_AGENT_CHAT, ORCHESTRATOR_PROVIDERS, PROVIDERS, PROVIDER_LABELS, WORKER_CAPABILITIES, isLocalImageModel, withAgentChat, type AgentChat, type Combo, type OrchestratorChoice, type Provider, type ProviderModel, type WorkerSlot } from "@thingmaker/contracts";
+import { ACCOUNT_PROVIDERS, DEFAULT_AGENT_CHAT, ORCHESTRATOR_PROVIDERS, PROVIDERS, PROVIDER_LABELS, WORKER_CAPABILITIES, isLocalImageModel, withAgentChat, type AgentChat, type Combo, type OrchestratorChoice, type Provider, type ProviderModel, type WorkerSlot } from "@thingmaker/contracts";
 import { api } from "../ipc";
 import { useStore } from "../store";
 import { MemberResources } from "./MemberResources";
@@ -18,6 +18,8 @@ import { IconAgents, IconBolt, IconCode, IconDoc, IconExport, IconEyeCheck, Icon
 import { CatalogExport } from "./CatalogExport";
 import { IS_REMOTE } from "../remote/mode";
 import { FEATURES } from "../features";
+import { AccountSelect, ModelScores, ScoresSource, accountChip, useAccounts } from "./ModelProfile";
+import { effortInId } from "../modelProfiles";
 import { t } from "../i18n";
 
 export function roleLabel(role: RoleId | null): string {
@@ -168,6 +170,14 @@ function AgentChatSwitch({ value, onChange }: { value: AgentChat; onChange: (val
 
 type Picking = { kind: "add" } | { kind: "lead" } | { kind: "worker"; index: number };
 
+/** What a model's box was set to before it was picked. */
+export type PickChoice = { effort?: string | undefined; account?: string | undefined };
+
+/**
+ * Every model as a box, by provider: what it is best at with its scores, and
+ * its effort and account to set before it joins the team. The box's button
+ * adds it as a helper, makes it the lead, or moves a member onto it.
+ */
 function ModelPicker({
   picking,
   catalogs,
@@ -175,6 +185,7 @@ function ModelPicker({
   lead,
   current,
   role,
+  standing,
   onRole,
   onPick,
   onCancel,
@@ -185,10 +196,12 @@ function ModelPicker({
   catalogs: Catalogs;
   usable: Provider[];
   lead: Provider;
-  current: { provider: Provider; model?: string } | null;
+  current: { provider: Provider; model?: string; effort?: string; account?: string } | null;
   role: RoleId | null;
+  /** Shown without being asked for: nothing to cancel. */
+  standing: boolean;
   onRole: (role: RoleId) => void;
-  onPick: (provider: Provider, model: ProviderModel | undefined) => void;
+  onPick: (provider: Provider, model: ProviderModel | undefined, choice: PickChoice) => void;
   onCancel: () => void;
   onPreset: (preset: HelperPreset) => void;
   onArtist: (model: ProviderModel) => void;
@@ -196,15 +209,23 @@ function ModelPicker({
   const providers = picking.kind === "lead" ? ORCHESTRATOR_PROVIDERS : PROVIDERS;
   const suggested = role ? suggestModel(role, catalogs, usable, lead) : null;
   const title = picking.kind === "add" ? t("Add a helper") : picking.kind === "lead" ? t("Who leads this team") : t("Pick its model");
+  const action = picking.kind === "add" ? t("Add to the team") : picking.kind === "lead" ? t("Make it the lead") : t("Use this model");
+  // What each box was set to, by provider and model; a box nobody touched keeps its default.
+  const [choices, setChoices] = useState<Record<string, PickChoice>>({});
+  // Another member or another role is another set of defaults.
+  const scope = `${picking.kind}:${picking.kind === "worker" ? picking.index : ""}:${picking.kind === "add" ? role : ""}`;
+  useEffect(() => setChoices({}), [scope]);
   return (
     <section aria-label={title} className="chart-picker">
       <header className="row wrap">
         <strong>{title}</strong>
-        <span className="small muted">{picking.kind === "add" ? t("Pick what it does, then who does it.") : t("Its provider comes with the model.")}</span>
+        <span className="small muted">{picking.kind === "add" ? t("Pick what it does, then set a model's effort and add it. Add as many as you like.") : t("Set its effort, then choose it. Its provider comes with the model.")}</span>
         <span className="composer-spacer" />
-        <button className="button button-small" onClick={onCancel} type="button">
-          {t("Cancel")}
-        </button>
+        {!standing && (
+          <button className="button button-small" onClick={onCancel} type="button">
+            {t("Cancel")}
+          </button>
+        )}
       </header>
       {picking.kind === "add" && <HelperPresets catalogs={catalogs} onArtist={onArtist} onPick={onPreset} usable={usable} />}
       {picking.kind === "add" && (
@@ -236,37 +257,57 @@ function ModelPicker({
                 {privateLead ? <span className="chip small">{t("not with a local lead")}</span> : !ready && <span className="chip small chip-warn">{provider === "local" ? t("Ollama is not running") : t("not signed in")}</span>}
                 {provider === "local" && (ready || images) && <span className="chip small chip-private">{t("free")}</span>}
               </div>
-              {options.map((model) => {
-                const isCurrent = current?.provider === provider && (current.model ?? undefined) === model?.id;
-                const isSuggested = !isCurrent && suggested?.provider === provider && suggested.model?.id === model?.id;
-                const efforts = model?.efforts ?? [];
-                const image = isLocalImageModel(model?.id);
-                const on = image || ready;
-                return (
-                  <button
-                    aria-disabled={!on}
-                    className={`chart-pick ${isCurrent ? "current" : ""} ${on ? "" : "off"}`}
-                    key={model?.id ?? "default"}
-                    onClick={() => on && onPick(provider, model)}
-                    title={model?.description}
-                    type="button"
-                  >
-                    <span className="chart-pick-name">
-                      {model?.name ?? t("Account default")}
-                      {isCurrent && <span className="chart-badge current">{t("current")}</span>}
-                      {isSuggested && <span className="chart-badge suggested">{t("suggested")}</span>}
-                      {model?.needsCredits && <span className="chart-badge credits">{t("credits")}</span>}
-                    </span>
-                    <span className="small muted">
-                      {image
-                        ? [localKindLabel("image"), localFacts(model?.description)].filter(Boolean).join(" · ")
-                        : efforts.length > 1
-                          ? t("effort {low} to {high}", { low: efforts[0] ?? "", high: efforts[efforts.length - 1] ?? "" })
-                          : t("the account's choice")}
-                    </span>
-                  </button>
-                );
-              })}
+              <div className="model-cards">
+                {options.map((model) => {
+                  const isCurrent = current?.provider === provider && (current.model ?? undefined) === model?.id;
+                  const isSuggested = !isCurrent && suggested?.provider === provider && suggested.model?.id === model?.id;
+                  const efforts = model?.efforts ?? [];
+                  const image = isLocalImageModel(model?.id);
+                  const on = image || ready;
+                  const key = `${provider}:${model?.id ?? ""}`;
+                  const touched = choices[key];
+                  // A box starts on what the member has now (its effort when this model
+                  // offers it, its account on the same provider), else the role's effort.
+                  const kept = current?.effort && efforts.includes(current.effort) ? current.effort : undefined;
+                  const effort = touched && "effort" in touched ? touched.effort : (kept ?? roleEffort(picking.kind === "lead" ? null : role, model));
+                  const account = touched && "account" in touched ? touched.account : current?.provider === provider ? current.account : undefined;
+                  const choose = () => on && onPick(provider, model, { effort, account });
+                  const set = (next: PickChoice) => setChoices((before) => ({ ...before, [key]: { effort, account, ...next } }));
+                  return (
+                    <div className={`model-card ${isCurrent ? "current" : ""} ${isSuggested ? "suggested" : ""} ${on ? "" : "off"}`} key={model?.id ?? "default"}>
+                      <button aria-disabled={!on} className={`chart-pick model-card-main ${isCurrent ? "current" : ""} ${on ? "" : "off"}`} onClick={choose} title={model?.description} type="button">
+                        <span className="chart-pick-name">
+                          {model?.name ?? t("Account default")}
+                          {isCurrent && <span className="chart-badge current">{t("current")}</span>}
+                          {isSuggested && <span className="chart-badge suggested">{t("suggested")}</span>}
+                          {model?.needsCredits && <span className="chart-badge credits">{t("credits")}</span>}
+                        </span>
+                        {image ? (
+                          <span className="small muted">{[localKindLabel("image"), localFacts(model?.description)].filter(Boolean).join(" · ")}</span>
+                        ) : model ? (
+                          <ModelScores effort={effort ?? effortInId(model.id)} model={model} />
+                        ) : (
+                          <span className="small muted">{t("the account's choice")}</span>
+                        )}
+                      </button>
+                      {on && !image && (
+                        <div className="model-card-controls">
+                          {efforts.length > 0 && (
+                            <div className="field model-card-field">
+                              <span className="small muted">{t("Effort")}</span>
+                              <EffortSwitch model={model} onChange={(next) => set({ effort: next })} value={effort} />
+                            </div>
+                          )}
+                          <AccountSelect label={t("Account for {model}", { model: model?.name ?? PROVIDER_LABELS[provider] })} onChange={(next) => set({ account: next })} provider={provider} value={account} />
+                          <button className={`button button-small ${isSuggested ? "button-primary" : ""}`} onClick={choose} type="button">
+                            {picking.kind === "add" && <IconPlus size={12} />} {action}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
               {provider === "local" && options.length === 0 && ready && (
                 <span className="small muted">{picking.kind === "lead" ? t("No installed model can use tools. Get one in Providers.") : t("No installed model can use tools or make pictures. Get one in Providers.")}</span>
               )}
@@ -274,6 +315,7 @@ function ModelPicker({
           );
         })}
       </div>
+      <ScoresSource />
     </section>
   );
 }
@@ -393,6 +435,19 @@ function SaveHelperPreset({ worker }: { worker: WorkerSlot }) {
   );
 }
 
+/** A member's account, once its provider has more than one to choose from. */
+function AccountField({ provider, value, note, onChange }: { provider: Provider; value: string | undefined; note: string; onChange: (account: string | undefined) => void }) {
+  const count = useStore((s) => s.accounts[provider]?.length ?? 0);
+  if (!ACCOUNT_PROVIDERS.includes(provider) || (count < 2 && !value)) return null;
+  return (
+    <div className="field">
+      {t("Account")}
+      <AccountSelect onChange={onChange} provider={provider} value={value} />
+      <span className="small muted">{note}</span>
+    </div>
+  );
+}
+
 function ModelButton({ provider, name, onClick }: { provider: Provider; name: string; onClick: () => void }) {
   return (
     <button className="chart-model-button" onClick={onClick} type="button">
@@ -407,6 +462,7 @@ function ModelButton({ provider, name, onClick }: { provider: Provider; name: st
 
 export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: OrchestratorChoice; combo: Combo; onChange: (orchestrator: OrchestratorChoice, combo: Combo) => void }) {
   const catalogs = useCatalogs();
+  const accounts = useAccounts();
   const providers = useStore((s) => s.providers);
   const quotas = useStore((s) => s.quotas);
   const usable = usableProviders(providers);
@@ -459,6 +515,7 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
     // A local image model needs no Ollama, only its own download.
     if (isLocalImageModel(worker.model)) return catalogs.local && !findModel(catalogs, "local", worker.model) ? t("This image model is not downloaded. Get it in Providers.") : null;
     if (!usable.includes(worker.provider)) return worker.provider === "local" ? t("Ollama is not running") : t("{provider} is not signed in", { provider: PROVIDER_LABELS[worker.provider] });
+    if (accountChip(accounts, worker.provider, worker.account)?.gone) return t("Its account was removed. Pick another.");
     if (quotas[worker.provider]?.status === "rejected") return t("{provider} is out of quota", { provider: PROVIDER_LABELS[worker.provider] });
     if (worker.model && (catalogs[worker.provider]?.length ?? 0) > 0 && !findModel(catalogs, worker.provider, worker.model)) return t("Not in {provider}'s model list now", { provider: PROVIDER_LABELS[worker.provider] });
     if (findModel(catalogs, worker.provider, worker.model)?.needsCredits) return t("Uses credits beyond the plan");
@@ -469,35 +526,49 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
     return null;
   };
 
-  const pick = (provider: Provider, model: ProviderModel | undefined) => {
-    if (!picking) return;
-    if (picking.kind === "lead") {
-      const effort = orchestrator.effort && model?.efforts.includes(orchestrator.effort) ? orchestrator.effort : roleEffort(null, model);
-      onChange({ provider, ...(provider === "local" && orchestrator.resources ? { resources: orchestrator.resources } : {}), ...(model ? { model: model.id } : {}), ...(effort ? { effort } : {}) }, combo);
+  // With nobody selected the model boxes stay on screen, ready to add a helper.
+  const shown: Picking | null = picking ?? (selected === null ? { kind: "add" } : null);
+
+  const pick = (provider: Provider, model: ProviderModel | undefined, choice: PickChoice) => {
+    if (!shown) return;
+    // An account belongs to its provider: one for another provider is dropped.
+    const account = ACCOUNT_PROVIDERS.includes(provider) && choice.account ? { account: choice.account } : {};
+    if (shown.kind === "lead") {
+      const effort = choice.effort && model?.efforts.includes(choice.effort) ? choice.effort : undefined;
+      onChange({ provider, ...(provider === "local" && orchestrator.resources ? { resources: orchestrator.resources } : {}), ...(model ? { model: model.id } : {}), ...(effort ? { effort } : {}), ...account }, combo);
       setSelected("lead");
-    } else if (picking.kind === "add") {
+    } else if (shown.kind === "add") {
       // An image model only makes pictures, whatever role was picked: it joins as a Local Artist.
       const taken = workers.map((entry) => entry.name);
-      const worker = model && isLocalImageModel(model.id) ? localArtistWorker(model.id, taken, t("Local Artist")) : roleWorker(pickRole, provider, model, taken, roleLabel(pickRole));
-      setWorkers([...workers, worker]);
-      setSelected(workers.length);
+      if (model && isLocalImageModel(model.id)) setWorkers([...workers, localArtistWorker(model.id, taken, t("Local Artist"))]);
+      else {
+        const { effort: _effort, ...worker } = roleWorker(pickRole, provider, model, taken, roleLabel(pickRole));
+        const effort = choice.effort && model?.efforts.includes(choice.effort) ? choice.effort : undefined;
+        setWorkers([...workers, { ...worker, ...(effort ? { effort } : {}), ...account }]);
+      }
+      // The boxes stay, so the next helper is one more click.
+      setSelected(null);
     } else {
-      const worker = workers[picking.index];
-      if (worker) setWorker(picking.index, onModel(worker, provider, model));
-      setSelected(picking.index);
+      const worker = workers[shown.index];
+      if (worker) {
+        const { effort: _effort, account: _account, ...moved } = onModel(worker, provider, model);
+        const effort = choice.effort && model?.efforts.includes(choice.effort) ? choice.effort : undefined;
+        setWorker(shown.index, isLocalImageModel(model?.id) ? moved : { ...moved, ...(effort ? { effort } : {}), ...account });
+      }
+      setSelected(shown.index);
     }
     setPicking(null);
   };
 
   const addArtist = (model: ProviderModel) => {
     setWorkers([...workers, localArtistWorker(model.id, workers.map((entry) => entry.name), t("Local Artist"))]);
-    setSelected(workers.length);
+    setSelected(null);
     setPicking(null);
   };
 
   const addPreset = (preset: HelperPreset) => {
     setWorkers([...workers, workerFromPreset(preset, workers.map((entry) => entry.name))]);
-    setSelected(workers.length);
+    setSelected(null);
     setPicking(null);
   };
 
@@ -514,13 +585,16 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
   }
 
   const selectedWorker = typeof selected === "number" ? workers[selected] : undefined;
-  const pickingCurrent =
-    picking?.kind === "lead" ? { provider: orchestrator.provider, ...(orchestrator.model ? { model: orchestrator.model } : {}) } : picking?.kind === "worker" && workers[picking.index] ? { provider: workers[picking.index]!.provider, ...(workers[picking.index]!.model ? { model: workers[picking.index]!.model } : {}) } : null;
+  const pickingMember = shown?.kind === "lead" ? orchestrator : shown?.kind === "worker" ? workers[shown.index] : undefined;
+  const pickingCurrent = pickingMember
+    ? { provider: pickingMember.provider, ...(pickingMember.model ? { model: pickingMember.model } : {}), ...(pickingMember.effort ? { effort: pickingMember.effort } : {}), ...(pickingMember.account ? { account: pickingMember.account } : {}) }
+    : null;
+  const leadAccount = accountChip(accounts, orchestrator.provider, orchestrator.account);
 
   return (
     <div className="team-chart">
       <p className="team-readout">{sentence}</p>
-      <div className="chart-canvas" ref={canvas}>
+      <div aria-label={t("Team")} className="chart-canvas" ref={canvas} role="group">
         <svg aria-hidden="true" className="chart-wires">
           {wires.map((path, index) => (
             <path d={path} key={index} strokeDasharray={index === wires.length - 1 ? "4 4" : undefined} />
@@ -546,6 +620,8 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
               </span>
             </span>
             <EffortBar effort={orchestrator.effort} model={leadModel} />
+            {leadAccount && <span className={`chart-account ${leadAccount.gone ? "gone" : ""}`}>{leadAccount.label}</span>}
+            {leadAccount?.gone && <span className="chart-hint">{t("Its account was removed. Pick another.")}</span>}
             {!usable.includes(orchestrator.provider) && <span className="chart-hint">{t("{provider} is not signed in", { provider: PROVIDER_LABELS[orchestrator.provider] })}</span>}
             {leadModel?.needsCredits && <span className="chart-hint">{t("Uses credits beyond the plan")}</span>}
           </button>
@@ -555,6 +631,7 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
             const role = roleOf(worker);
             const model = findModel(catalogs, worker.provider, worker.model);
             const hint = hintFor(worker);
+            const own = accountChip(accounts, worker.provider, worker.account);
             return (
               <button
                 aria-pressed={selected === index}
@@ -584,12 +661,13 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
                   )}
                 </span>
                 {!isLocalImageModel(worker.model) && <EffortBar effort={worker.effort} model={model} />}
+                {own && <span className={`chart-account ${own.gone ? "gone" : ""}`}>{own.label}</span>}
                 {hint && <span className="chart-hint">{hint}</span>}
               </button>
             );
           })}
           <button
-            className={`chart-slot ${picking?.kind === "add" ? "selected" : ""}`}
+            className={`chart-slot ${shown?.kind === "add" ? "selected" : ""}`}
             data-chart="helper"
             onClick={() => {
               setSelected(null);
@@ -604,8 +682,10 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
         </div>
       </div>
 
-      {picking ? (
+      <p className="small muted chart-help">{t("Click someone on the team to change them. Below, every model you can add.")}</p>
+      {shown ? (
         <ModelPicker
+          standing={picking === null}
           catalogs={catalogs}
           current={pickingCurrent}
           lead={orchestrator.provider}
@@ -614,8 +694,8 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
           onPick={pick}
           onPreset={addPreset}
           onRole={setPickRole}
-          picking={picking}
-          role={picking.kind === "add" ? pickRole : picking.kind === "worker" ? roleOf(workers[picking.index] ?? { capabilities: [] }) : null}
+          picking={shown}
+          role={shown.kind === "add" ? pickRole : shown.kind === "worker" ? roleOf(workers[shown.index] ?? { capabilities: [] }) : null}
           usable={usable}
         />
       ) : selected === "lead" ? (
@@ -636,7 +716,17 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
                 value={orchestrator.effort}
               />
             </div>
+            <AccountField
+              onChange={(account) => {
+                const { account: _account, ...rest } = orchestrator;
+                onChange({ ...rest, ...(account ? { account } : {}) }, combo);
+              }}
+              provider={orchestrator.provider}
+              note={t("A session started from this team opens on it.")}
+              value={orchestrator.account}
+            />
           </div>
+          <ModelScores effort={orchestrator.effort ?? effortInId(orchestrator.model)} model={leadModel} />
           {orchestrator.provider === "local" && orchestrator.model?.startsWith("@agent/") && <MemberResources
             worker={{ ...orchestrator, name: "", capabilities: [] }} onChange={({ name: _name, capabilities: _capabilities, ...choice }) => onChange(choice, combo)} />}
           <label className="small row">
@@ -686,7 +776,17 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
                 />
               </div>
             )}
+            <AccountField
+              onChange={(account) => {
+                const { account: _account, ...rest } = selectedWorker;
+                setWorker(selected, { ...rest, ...(account ? { account } : {}) });
+              }}
+              provider={selectedWorker.provider}
+              note={t("Two helpers on the same provider can use different accounts.")}
+              value={selectedWorker.account}
+            />
           </div>
+          {!isLocalImageModel(selectedWorker.model) && <ModelScores effort={selectedWorker.effort ?? effortInId(selectedWorker.model)} model={findModel(catalogs, selectedWorker.provider, selectedWorker.model)} />}
           {!isLocalImageModel(selectedWorker.model) && (
             <div className="field">
               {t("What it does")}
@@ -749,9 +849,7 @@ export function TeamChart({ orchestrator, combo, onChange }: { orchestrator: Orc
             </div>
           </details>
         </section>
-      ) : (
-        <p className="small muted chart-help">{t("Click someone on the chart to change them.")}</p>
-      )}
+      ) : null}
     </div>
   );
 }

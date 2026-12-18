@@ -3884,8 +3884,10 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async openSessionWithPreset(workspaceId, preset, message, attachments) {
-    const { provider, model, effort, resources } = preset.orchestrator;
+    const { provider, model, effort, resources, account } = preset.orchestrator;
     await get().openSession(workspaceId, { mode: "new" }, provider, {
+      // The lead's own account, when the team names one: the session opens on it.
+      ...(account ? { accountId: account } : {}),
       ...(model ? { model } : {}),
       ...(effort ? { reasoningEffort: effort } : {}),
       combo: preset.combo,

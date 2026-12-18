@@ -48,6 +48,12 @@ pub struct WorkerSlot {
     /// None inherits the provider's setup; Some(empty) enables no optional resources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<crate::integrations::member_resources::ResourceSelection>,
+    /// The account of its provider it runs on (an added account's id, or
+    /// `default` for the person's own). `None` follows its leader's pinned
+    /// account, else the provider's active one. Two workers on the same
+    /// provider may name different accounts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 /// How much of a worker's own instructions is sent with a task.
@@ -375,7 +381,7 @@ mod tests {
             effort: None,
             capabilities: capabilities.iter().map(|c| c.to_string()).collect(),
             note: None,
-            prompt: None, resources: None,
+            prompt: None, resources: None, account: None,
         }
     }
 

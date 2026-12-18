@@ -56,6 +56,19 @@ describe("accounts in Providers", () => {
     expect(useStore.getState().accounts.claude?.find((account) => account.id === "acct-1")?.active).toBe(true);
   });
 
+  it("renames the main account and marks which one is the default", async () => {
+    vi.mocked(api.accountRename).mockResolvedValue(undefined);
+    render(<ProviderAccounts provider="claude" />);
+    expect(await screen.findByText("Default")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]!);
+    const input = screen.getByRole("textbox", { name: "Account name" });
+    fireEvent.change(input, { target: { value: "Work" } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(api.accountRename).toHaveBeenCalledWith("claude", "default", "Work"));
+    fireEvent.click(screen.getByRole("button", { name: "Make default" }));
+    await waitFor(() => expect(api.accountSetActive).toHaveBeenCalledWith("claude", "acct-1"));
+  });
+
   it("adds an account and starts its own sign-in", async () => {
     vi.mocked(api.accountAdd).mockResolvedValue({ id: "acct-2", provider: "claude", label: "Work 2", isDefault: false, active: false });
     vi.mocked(api.providerLoginStart).mockResolvedValue({ runId: "r1" });

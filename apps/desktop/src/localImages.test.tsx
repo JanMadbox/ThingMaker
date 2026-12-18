@@ -327,7 +327,7 @@ describe("a team with a Local Artist", () => {
   it("shows a Local Artist as an image helper, with no effort and no other role", () => {
     combo = { workers: [localArtistWorker("@image/flux2-klein-4b", [], "Local Artist")], nativeSubagents: false };
     draw();
-    const node = screen.getByRole("button", { name: /Local Artist/ });
+    const node = within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: /Local Artist/ });
     expect(within(node).getByText("Image")).toBeTruthy();
     expect(node.querySelector(".chart-effort")).toBeNull();
     expect(node.querySelector(".chart-hint")).toBeNull();

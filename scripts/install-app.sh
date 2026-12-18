@@ -13,8 +13,18 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST_DIR="${CODE_APP_DIR:-/Applications}"
-DEST="$DEST_DIR/ThingMaker.app"
+# THINGMAKER_FLAVOR=lab (`pnpm app:lab`) builds this fork as "ThingMaker Lab":
+# its own name, identifier and data directory, so it installs and runs beside
+# the released ThingMaker without touching it.
+APP_NAME="ThingMaker"
 APP_ID="dev.thingmaker.desktop"
+FLAVOR_CONFIG=()
+if [ "${THINGMAKER_FLAVOR:-}" = "lab" ]; then
+  APP_NAME="ThingMaker Lab"
+  APP_ID="dev.thingmaker.desktop.lab"
+  FLAVOR_CONFIG=(--config src-tauri/tauri.lab.conf.json)
+fi
+DEST="$DEST_DIR/$APP_NAME.app"
 RESTART=0
 [ "${1:-}" = "--restart" ] && RESTART=1
 
@@ -40,9 +50,9 @@ if [ -d "$DEST" ]; then
 fi
 
 cd "$ROOT"
-echo "Building ThingMaker.app ($(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . ':!target' 2>/dev/null || echo ', with uncommitted changes'))…"
-pnpm --filter @thingmaker/desktop exec tauri build --bundles app
-BUILT="$ROOT/target/release/bundle/macos/ThingMaker.app"
+echo "Building $APP_NAME.app ($(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . ':!target' 2>/dev/null || echo ', with uncommitted changes'))…"
+pnpm --filter @thingmaker/desktop exec tauri build --bundles app ${FLAVOR_CONFIG[@]+"${FLAVOR_CONFIG[@]}"}
+BUILT="$ROOT/target/release/bundle/macos/$APP_NAME.app"
 [ -d "$BUILT" ] || { echo "the build did not produce $BUILT" >&2; exit 1; }
 
 running() { pgrep -f "$DEST/Contents/MacOS/" >/dev/null 2>&1; }
@@ -85,7 +95,7 @@ fi
 # Any other ThingMaker bundled inside the checkout (a preview or a hand-made
 # build in output/ or target/) goes to the Bin: Spotlight offers every copy,
 # and an old one opening the same data folder fails on its newer database.
-mdfind -onlyin "$ROOT" "kMDItemCFBundleIdentifier == '$APP_ID*'" 2>/dev/null | while IFS= read -r stray; do
+mdfind -onlyin "$ROOT" "kMDItemCFBundleIdentifier == '$APP_ID'" 2>/dev/null | while IFS= read -r stray; do
   case "$stray" in *.app) ;; *) continue ;; esac
   [ -d "$stray" ] || continue
   if pgrep -f "$stray/Contents/MacOS/" >/dev/null 2>&1; then

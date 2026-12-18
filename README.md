@@ -19,6 +19,21 @@
 
 ---
 
+> **This fork: ThingMaker Lab.** `pnpm app:lab` builds and installs it as
+> **ThingMaker Lab** (`dev.thingmaker.desktop.lab`), with its own data folder,
+> so it runs beside the released ThingMaker. It does not update itself from
+> the upstream releases. What differs:
+>
+> - **Teams shows every model as a box**: what it is best at and four scores
+>   (smarts, coding, speed, low cost) measured by
+>   [Artificial Analysis](https://artificialanalysis.ai/leaderboards/models),
+>   with its effort to set before it joins the team. The numbers live in
+>   `apps/desktop/src/modelProfiles.ts` with the date they were read.
+> - **An account per member**: the lead and each helper can name which of
+>   their provider's accounts they run on, so two helpers on the same model
+>   can spend different accounts (say, work and personal). Accounts are added
+>   in Providers; a team file never carries them.
+
 ThingMaker runs **Claude Code**, **Codex** and **Gemini** side by side, on the
 subscriptions you already pay for. Have Claude Opus lead and send image work to
 GPT-6 Luna. Let a Codex orchestrator hand reviews to Sonnet. Run a long goal that

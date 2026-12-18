@@ -53,7 +53,8 @@ fn save(state: &AppState, list: &[Account]) -> CommandResult<()> {
 pub async fn accounts_list(provider: Provider, state: State<'_, AppState>) -> CommandResult<Vec<AccountView>> {
     check(provider)?;
     let active = state.active_account(provider);
-    let mut views = vec![AccountView { id: DEFAULT_ACCOUNT.into(), provider, label: String::new(), is_default: true, active: active == DEFAULT_ACCOUNT, auth: None, conflicts: Vec::new() }];
+    let main_label = state.with_storage(|s| s.setting_get::<String>(accounts::MAIN_ACCOUNT_LABEL_SETTING, provider.as_str())).ok().flatten().unwrap_or_default();
+    let mut views = vec![AccountView { id: DEFAULT_ACCOUNT.into(), provider, label: main_label, is_default: true, active: active == DEFAULT_ACCOUNT, auth: None, conflicts: Vec::new() }];
     views.extend(state.accounts().into_iter().filter(|account| account.provider == provider).map(|account| AccountView { active: active == account.id, is_default: false, auth: None, conflicts: Vec::new(), id: account.id, provider, label: account.label }));
     let resolved = match state.resolve_provider(provider) {
         Ok(resolved) => resolved,
@@ -115,6 +116,10 @@ pub fn account_rename(provider: Provider, id: String, label: String, state: Stat
     let label = label.trim().to_string();
     if label.is_empty() {
         return Err(DesktopError::unsupported("give the account a name"));
+    }
+    if id == DEFAULT_ACCOUNT {
+        // The main account is not in the list; its name is a setting of its own.
+        return state.with_storage(|s| s.setting_set(accounts::MAIN_ACCOUNT_LABEL_SETTING, provider.as_str(), &label)).map_err(storage_error);
     }
     let mut list = state.accounts();
     let account = list.iter_mut().find(|account| account.provider == provider && account.id == id).ok_or_else(|| DesktopError::not_ready("that account is gone"))?;

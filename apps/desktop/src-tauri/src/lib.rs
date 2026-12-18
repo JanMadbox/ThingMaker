@@ -162,7 +162,7 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&show, &quit])?;
             let mut tray = TrayIconBuilder::with_id("main")
                 .menu(&menu)
-                .tooltip("ThingMaker")
+                .tooltip(app.package_info().name.clone())
                 .show_menu_on_left_click(true)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),

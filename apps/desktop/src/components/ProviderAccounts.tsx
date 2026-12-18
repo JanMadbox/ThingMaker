@@ -10,9 +10,9 @@ import { api } from "../ipc";
 import { useStore } from "../store";
 import { t } from "../i18n";
 
-/** What an account is called: its name, else (the default) "Main account". */
+/** What an account is called: its name, else (the main one, unnamed) "Main account". */
 export function accountName(account: AccountView): string {
-  return account.isDefault ? t("Main account") : account.label;
+  return account.label || (account.isDefault ? t("Main account") : "");
 }
 
 export function ProviderAccounts({ provider }: { provider: Provider }) {
@@ -47,15 +47,16 @@ export function ProviderAccounts({ provider }: { provider: Provider }) {
   return (
     <div className="provider-accounts">
       {provider === "gemini" && <p className="small muted">{t("Additional Gemini accounts use a private home folder. Git and Rust tools use your usual configuration. CLI settings and history are shared, and files saved in the private home are kept on removal.")}</p>}
-      {list.length > 1 && <span className="local-cap">{t("Accounts")}</span>}
-      {list.length > 1 &&
+      {list.length > 0 && <span className="local-cap">{t("Accounts")}</span>}
+      {list.length > 1 && <p className="small muted">{t("The default account is the one new sessions and team members use unless they pick another.")}</p>}
+      {list.length > 0 &&
         list.map((account) => {
           const signedIn = account.auth?.loggedIn === true;
           const busy = signIn?.provider === provider && (signIn.account ?? "default") === account.id && (signIn.state === "starting" || signIn.state === "running");
           return (
             <div className={`provider-account ${account.active ? "on" : ""}`} key={account.id}>
               <label className="provider-account-pick">
-                <input checked={account.active} name={`account-${provider}`} onChange={() => void setActiveAccount(provider, account.id)} type="radio" />
+                <input checked={account.active} hidden={list.length < 2} name={`account-${provider}`} onChange={() => void setActiveAccount(provider, account.id)} type="radio" />
                 {renaming?.id === account.id ? (
                   <input
                     aria-label={t("Account name")}
@@ -74,7 +75,10 @@ export function ProviderAccounts({ provider }: { provider: Provider }) {
                   />
                 ) : (
                   <span className="provider-account-text">
-                    <strong>{accountName(account)}</strong>
+                    <strong>
+                      {accountName(account)}
+                      {account.active && list.length > 1 && <span className="chip small chip-accent provider-account-default">{t("Default")}</span>}
+                    </strong>
                     <span className="small muted" title={account.auth?.problem ?? undefined}>
                       {signedIn ? [account.auth?.account, account.auth?.plan].filter(Boolean).join(" · ") || t("Signed in") : account.auth?.problem ? t("Could not be asked") : t("Not signed in")}
                     </span>
@@ -87,11 +91,18 @@ export function ProviderAccounts({ provider }: { provider: Provider }) {
                   {busy ? t("Signing in…") : account.auth?.setupRequired ? t("Finish setup") : t("Sign in")}
                 </button>
               )}
+              {!account.active && list.length > 1 && renaming?.id !== account.id && (
+                <button className="button button-small" onClick={() => void setActiveAccount(provider, account.id)} type="button">
+                  {t("Make default")}
+                </button>
+              )}
+              {renaming?.id !== account.id && (
+                <button className="button button-small" onClick={() => setRenaming({ id: account.id, label: accountName(account) })} type="button">
+                  {t("Rename")}
+                </button>
+              )}
               {!account.isDefault && renaming?.id !== account.id && (
                 <>
-                  <button className="button button-small" onClick={() => setRenaming({ id: account.id, label: account.label })} type="button">
-                    {t("Rename")}
-                  </button>
                   <button className="button button-small" disabled={busy} onClick={() => void remove(account)} type="button">
                     {t("Remove")}
                   </button>

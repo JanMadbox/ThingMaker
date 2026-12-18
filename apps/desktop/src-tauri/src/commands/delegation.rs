@@ -239,11 +239,17 @@ pub async fn release(state: &AppState, key: &str) {
     }
 }
 
-/// The account a worker of `orchestrator` runs on: the leader's own when the
-/// person pinned the leader to one and the worker is on the same provider,
-/// since that is the account they chose to spend; the provider's active
-/// account otherwise.
-fn worker_account(state: &AppState, orchestrator: &str, provider: Provider) -> String {
+/// The account a worker of `orchestrator` runs on: the one its seat names,
+/// when the team gave it one; else the leader's own when the person pinned
+/// the leader to one and the worker is on the same provider, since that is
+/// the account they chose to spend; the provider's active account otherwise.
+/// A seat's account that has since been removed is still returned: opening
+/// on it is refused, rather than quietly spending another identity.
+fn worker_account(state: &AppState, orchestrator: &str, slot: &thingmaker_supervisor::delegation::WorkerSlot) -> String {
+    if let Some(account) = slot.account.as_deref().map(str::trim).filter(|account| !account.is_empty()) {
+        return account.to_string();
+    }
+    let provider = slot.provider;
     state.pinned_account(orchestrator).filter(|(pinned, _)| *pinned == provider).map(|(_, account)| account).unwrap_or_else(|| state.active_account(provider))
 }
 
@@ -261,7 +267,7 @@ impl WorkerLauncher for HostLauncher {
     fn revision(&self, orchestrator: &str, root: &std::path::Path, slot: &thingmaker_supervisor::delegation::WorkerSlot) -> CommandResult<Option<String>> {
         let state = self.app.state::<AppState>();
         let resolved = super::member_resources::resolve(&state, root, slot)?;
-        Ok(Some(revision_of(&worker_account(&state, orchestrator, slot.provider), root, resolved.as_ref())))
+        Ok(Some(revision_of(&worker_account(&state, orchestrator, slot), root, resolved.as_ref())))
     }
     fn launch(&self, spec: WorkerSpec) -> BoxFuture<Result<SessionActor, DesktopError>> {
         let launched = self.launch_with_revision(spec);
@@ -278,7 +284,7 @@ impl WorkerLauncher for HostLauncher {
                 .ok_or_else(|| DesktopError::not_ready("the orchestrator's workspace is gone"))?;
             let record = super::workspace::ensure_trusted(&state, record)?;
             let reserved = SessionId::reserve();
-            let account = worker_account(&state, &spec.orchestrator, spec.slot.provider);
+            let account = worker_account(&state, &spec.orchestrator, &spec.slot);
             let (target, mut launch) = super::session::build_launch_for_account(&state, &record, spec.slot.provider, spec.slot.model.clone(), spec.slot.effort.clone(), spec.resume.clone(), reserved.clone(), &account)?;
             // Resolved once: the revision recorded is the one this launch used.
             let resolved = super::member_resources::resolve(&state, &spec.root, &spec.slot)?;
@@ -326,7 +332,7 @@ impl WorkerLauncher for HostLauncher {
             }
             // Opened on its leader's pinned account: the worker's own
             // conversation is reopened on it too.
-            if state.pinned_account(&spec.orchestrator).is_some_and(|(provider, _)| provider == spec.slot.provider) {
+            if spec.slot.account.is_some() || state.pinned_account(&spec.orchestrator).is_some_and(|(provider, _)| provider == spec.slot.provider) {
                 state.with_storage(|s| s.setting_set(thingmaker_supervisor::storage::workspaces::SESSION_ACCOUNT, &row.id, &account)).map_err(storage_error)?;
             }
             if spec.slot.provider == Provider::Local && let Some(model) = &spec.slot.model {
@@ -554,7 +560,7 @@ mod leader_tests {
     };
 
     fn helper() -> Combo {
-        Combo { workers: vec![WorkerSlot { name: "helper".into(), provider: Provider::Codex, model: None, effort: None, capabilities: Vec::new(), note: None, prompt: None, resources: None }], ..Default::default() }
+        Combo { workers: vec![WorkerSlot { name: "helper".into(), provider: Provider::Codex, model: None, effort: None, capabilities: Vec::new(), note: None, prompt: None, resources: None, account: None }], ..Default::default() }
     }
 
     #[test]
@@ -604,13 +610,19 @@ mod leader_tests {
         let list = [("work", Provider::Claude), ("side", Provider::Codex)].map(|(id, provider)| accounts::Account { id: id.into(), provider, label: id.into() });
         state.with_storage(|s| s.setting_set(accounts::ACCOUNTS_SETTING, GLOBAL_SCOPE, &list)).unwrap();
         state.with_storage(|s| s.setting_set(accounts::ACTIVE_ACCOUNT_SETTING, "codex", &"side")).unwrap();
+        let slot = |provider, account: Option<&str>| WorkerSlot { name: "helper".into(), provider, model: None, effort: None, capabilities: Vec::new(), note: None, prompt: None, resources: None, account: account.map(str::to_string) };
         // A leader that follows the active account: so do its workers.
-        assert_eq!(worker_account(&state, "lead", Provider::Claude), "default");
+        assert_eq!(worker_account(&state, "lead", &slot(Provider::Claude, None)), "default");
         // Pinned to another Claude account, after the first one ran out.
         state.set_pinned_account("lead", Provider::Claude, "work");
-        assert_eq!(worker_account(&state, "lead", Provider::Claude), "work");
-        assert_eq!(worker_account(&state, "lead", Provider::Codex), "side", "another provider's worker keeps that provider's active account");
-        assert_eq!(worker_account(&state, "someone-else", Provider::Claude), "default");
+        assert_eq!(worker_account(&state, "lead", &slot(Provider::Claude, None)), "work");
+        assert_eq!(worker_account(&state, "lead", &slot(Provider::Codex, None)), "side", "another provider's worker keeps that provider's active account");
+        assert_eq!(worker_account(&state, "someone-else", &slot(Provider::Claude, None)), "default");
+        // A seat with an account of its own runs on it, whatever its leader is
+        // pinned to: two workers on one provider may spend different accounts.
+        assert_eq!(worker_account(&state, "lead", &slot(Provider::Claude, Some("default"))), "default");
+        assert_eq!(worker_account(&state, "someone-else", &slot(Provider::Claude, Some("work"))), "work");
+        assert_eq!(worker_account(&state, "lead", &slot(Provider::Claude, Some("  "))), "work", "a blank account is no account");
         // The revision a worker is reused by names the account it ran on.
         assert_ne!(revision_of("work", dir.path(), None), revision_of("default", dir.path(), None));
     }

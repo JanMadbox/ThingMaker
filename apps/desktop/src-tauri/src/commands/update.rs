@@ -13,6 +13,9 @@ use thingmaker_supervisor::DesktopError;
 use super::CommandResult;
 use crate::state::AppState;
 
+/// The identifier of the app the releases are builds of.
+const RELEASED_IDENTIFIER: &str = "dev.thingmaker.desktop";
+
 /// A newer release than the running one.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +50,12 @@ pub struct UpdateProgress {
 #[tauri::command]
 pub async fn app_update_check(app: AppHandle, state: State<'_, AppState>) -> CommandResult<UpdateCheck> {
     let current = app.package_info().version.to_string();
+    // Only the released app updates itself. Any other build (ThingMaker Lab,
+    // ThingMaker Dev) has its own identifier, and the releases would replace
+    // it with the released app's code under its name.
+    if app.config().identifier != RELEASED_IDENTIFIER {
+        return Ok(UpdateCheck { current, available: None });
+    }
     let updater = app.updater().map_err(|error| DesktopError::unsupported(format!("updates are not available in this build: {error}")))?;
     let found = updater.check().await.map_err(|error| DesktopError::io(format!("could not check for updates: {error}")))?;
     let available = found.as_ref().map(|update| AvailableUpdate {

@@ -672,6 +672,11 @@ export type WorkerSlot = {
   prompt?: string;
   /** Absent inherits; present with empty arrays enables no optional resources. */
   resources?: MemberResourceSelection;
+  /** The account of its provider it runs on: an added account's id, or
+   *  `default` for the person's own. Absent follows the lead's pinned account,
+   *  else the provider's active one. Kept on this computer: an exported team
+   *  leaves it out. */
+  account?: string;
   /** Skills and MCP servers, by name, that a team installed from a catalog
    *  asked for and this computer did not have. Each joins `resources` once
    *  one of that name appears. Kept by the interface; the host ignores it. */
@@ -728,7 +733,8 @@ export function withAgentChat(combo: Combo, agentChat: AgentChat): Combo {
 export const EMPTY_COMBO: Combo = { workers: [], nativeSubagents: false };
 
 /** Who leads a team: a provider, and optionally its model and effort. */
-export type OrchestratorChoice = { resources?: MemberResourceSelection; provider: Provider; model?: string; effort?: string; wanted?: WantedResources };
+/** `account` is the account a session started from the team opens on; absent is the provider's active one. */
+export type OrchestratorChoice = { resources?: MemberResourceSelection; provider: Provider; model?: string; effort?: string; account?: string; wanted?: WantedResources };
 
 /** A saved team: an orchestrator and its workers, ready to start a session with or apply to one. */
 export type TeamPreset = {

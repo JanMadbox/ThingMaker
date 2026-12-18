@@ -61,7 +61,7 @@ describe("switching provider from the model menu", () => {
     useStore.setState({
       sessions: { s1: { ...session, snapshot: { ...session.snapshot, accountId: "work" } } },
       accounts: { claude: [
-        { id: "default", provider: "claude", active: true, isDefault: true, label: "Main" },
+        { id: "default", provider: "claude", active: true, isDefault: true, label: "" },
         { id: "work", provider: "claude", active: false, isDefault: false, label: "Work" },
       ] }, loadAccounts: vi.fn(async () => undefined), setActiveAccount: changeAccount,
     });
