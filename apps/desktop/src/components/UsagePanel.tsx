@@ -49,8 +49,8 @@ function kindLabel(kind: string, minutes: number | undefined): string {
   const family = /^seven_day_(.+)$/.exec(kind)?.[1];
   if (family) return t("{model} week", { model: family.replace(/_/g, " ") });
   // Antigravity: Gemini models and the others (Claude, GPT) are counted apart.
-  if (kind.startsWith("gemini-")) return `Gemini · ${span}`;
-  if (kind.startsWith("3p-")) return `Claude/GPT · ${span}`;
+  if (kind.startsWith("gemini-")) return span;
+  if (kind.startsWith("3p-")) return t("Others · {span}", { span });
   return span;
 }
 

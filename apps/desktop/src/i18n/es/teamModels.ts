@@ -56,4 +56,5 @@ export const teamModels: Record<string, string> = {
   "Usage left": "Uso restante",
   "The average of what each account has left before its tightest limit. 100 is everything, 0 is nothing.": "La media de lo que le queda a cada cuenta antes de su límite más ajustado. 100 es todo, 0 es nada.",
   "{model} week": "Semana de {model}",
+  "Others · {span}": "Otros · {span}",
 };

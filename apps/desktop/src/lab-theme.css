@@ -641,3 +641,17 @@ h2 {
 .sidebar-footer {
   border-top: 0;
 }
+
+/* The usage panel never crowds out the conversations: it scrolls past half the height. */
+.sidebar-footer {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.usage-window {
+  grid-template-columns: minmax(58px, max-content) minmax(40px, 1fr) 24px;
+}
+
+.usage-window-name {
+  max-width: 120px;
+}
