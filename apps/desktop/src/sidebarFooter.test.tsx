@@ -30,15 +30,17 @@ describe("the sidebar footer", () => {
     const { container } = render(<Sidebar />);
     expect(screen.getByAltText("Codex logo")).toBeTruthy();
     expect(container.querySelector(".sidebar-meter-name")?.textContent).toBe("Codex");
-    // Each window on the same 0 to 100 scale: what is left, not what is used.
-    expect([...container.querySelectorAll(".usage-figure b")].map((node) => node.textContent)).toEqual(["96", "92"]);
+    // One scale everywhere: 0 is nothing used, 100 is all of it.
+    expect([...container.querySelectorAll(".usage-figure")].map((node) => node.textContent)).toEqual(["4", "8"]);
+    expect(container.querySelector(".usage-dial-number")?.textContent).toBe("8");
   });
 
-  it("shows a limit that counts apart (a model's own week) as its own ring", () => {
+  it("shows a limit that counts apart (a model's own week) beside the shared ones", () => {
     act(() => useStore.setState({ quotas: { claude: { provider: "claude", status: "allowed", observedAtUnixMs: Date.now(), windows: [{ kind: "five_hour", usedPercent: 10, windowMinutes: 300 }, { kind: "seven_day", usedPercent: 20, windowMinutes: 10_080 }, { kind: "seven_day_fable", usedPercent: 70, windowMinutes: 10_080 }] } } } as never));
     const { container } = render(<Sidebar />);
-    expect([...container.querySelectorAll(".usage-rings-caption")].map((node) => node.textContent)).toEqual(["fable"]);
-    expect(container.querySelector(".usage-rings-middle b")?.textContent).toBe("30");
+    expect([...container.querySelectorAll(".usage-tile:first-child .usage-limit-name")].map((node) => node.textContent)).toEqual(["5h", "Wk", "fable"]);
+    // The ring is the limit used the most: the model's own week.
+    expect(container.querySelector(".usage-dial-number")?.textContent).toBe("70");
   });
 
   it("drops the update dot once Providers has been opened, until a newer release", () => {

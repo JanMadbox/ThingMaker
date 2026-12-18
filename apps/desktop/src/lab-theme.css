@@ -934,3 +934,114 @@ h2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Usage tiles: one number per account (0 nothing used, 100 all used) ---------- */
+
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.usage-tile {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 6px 8px;
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.usage-tile strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.usage-dial {
+  position: relative;
+  width: 58px;
+  height: 58px;
+}
+
+.usage-dial svg {
+  display: block;
+}
+
+.usage-dial-number {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.usage-dial-number.mid {
+  color: var(--warn);
+}
+
+.usage-dial-number.low {
+  color: var(--error);
+}
+
+.usage-dial-logo {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.usage-limits {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.usage-limit {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.usage-limit .usage-bar {
+  width: 24px;
+  height: 4px;
+}
+
+.usage-limit-name {
+  max-width: 40px;
+  font-size: 9.5px;
+  color: var(--muted);
+  text-transform: capitalize;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.usage-limit .usage-figure {
+  display: none;
+}
+
+.usage-tile .usage-account-note {
+  max-width: 100%;
+  font-size: 10px;
+}
+
+.model-usage-bar i {
+  background: var(--ok);
+}

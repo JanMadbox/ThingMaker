@@ -1,8 +1,10 @@
 /**
- * What is left of every subscription, in the sidebar: one total, then each
- * account of each provider (named when a provider has several) with its windows on the same 0 to 100 scale. Each window says
- * when it refills and, from how fast it has gone so far, how long what is
- * left would last at that pace.
+ * How much of every subscription is used, in the sidebar: one total, then a
+ * tile per account (named when a provider has several). Everything is on one
+ * scale: 0 is nothing used, 100 is all of it. A tile's ring and number are the
+ * limit that stops the account first; small bars show every limit, a model's
+ * own week included. The line under them says when that limit refills or, when
+ * sooner, how long it lasts at the pace so far.
  */
 import { useEffect, useState } from "react";
 import { PROVIDERS, PROVIDER_LABELS, type Provider, type QuotaSnapshot, type UsageSnapshot, type UsageWindow } from "@thingmaker/contracts";
@@ -81,9 +83,11 @@ export function tightestLeft(windows: UsageWindow[]): number | null {
 }
 
 const leftOf = (window: UsageWindow) => Math.max(0, Math.min(100, Math.round(100 - window.usedPercent)));
-const tone = (left: number) => (left < 25 ? "low" : left < 50 ? "mid" : "");
+/** The scale every gauge uses: 0 is nothing used, 100 is all of it. */
+const usedOf = (window: UsageWindow) => 100 - leftOf(window);
+const tone = (used: number) => (used > 75 ? "low" : used > 50 ? "mid" : "");
 
-/** What a window says in words: how much is left, when it refills, how long it lasts. */
+/** What a window says in words: when it refills, or how long it lasts when that is sooner. */
 function windowNote(window: UsageWindow, fetchedAtUnixMs: number, now: number): { text: string; warn: boolean } {
   const left = leftOf(window);
   const reset = resetTime(window, fetchedAtUnixMs);
@@ -95,39 +99,12 @@ function windowNote(window: UsageWindow, fetchedAtUnixMs: number, now: number): 
   return { text, warn: short || left === 0 };
 }
 
-/**
- * A cluster as concentric rings, the shortest window outermost, each filled
- * by what is left of 100. The middle holds the provider's logo, or for a
- * bucket of its own the least it has left.
- */
-function Rings({ cluster, provider, fetchedAtUnixMs, now }: { cluster: Cluster; provider: Provider; fetchedAtUnixMs: number; now: number }) {
-  const rings = cluster.windows.slice(0, 3);
-  const least = tightestLeft(cluster.windows) ?? 0;
-  const title = cluster.windows
-    .map((window) => {
-      const note = windowNote(window, fetchedAtUnixMs, now).text;
-      return `${cluster.caption ? `${cluster.caption} · ` : ""}${windowTitle(window)}: ${t("{percent}% left of 100", { percent: leftOf(window) })}${note ? ` · ${note}` : ""}`;
-    })
-    .join("\n");
-  return (
-    <span aria-label={title} className="usage-rings" role="img" title={title}>
-      <svg aria-hidden="true" height="46" viewBox="0 0 46 46" width="46">
-        {rings.map((window, index) => {
-          const r = 21 - index * 4.5;
-          const around = 2 * Math.PI * r;
-          const left = leftOf(window);
-          return (
-            <g key={index}>
-              <circle className="usage-ring-track" cx="23" cy="23" fill="none" r={r} strokeWidth="3" />
-              <circle className={`usage-ring-fill ${tone(left)}`} cx="23" cy="23" fill="none" r={r} strokeDasharray={`${(around * left) / 100} ${around}`} strokeLinecap="round" strokeWidth="3" transform="rotate(-90 23 23)" />
-            </g>
-          );
-        })}
-      </svg>
-      <span aria-hidden="true" className="usage-rings-middle">{cluster.caption === null ? <ProviderLogo provider={provider} size={rings.length > 2 ? 14 : 18} /> : <b className={tone(least)}>{Math.round(least)}</b>}</span>
-      {cluster.caption !== null && <span aria-hidden="true" className="usage-rings-caption">{cluster.caption}</span>}
-    </span>
-  );
+/** A limit's short name under its small bar: "5h", "Wk", or the bucket it belongs to. */
+function shortName(cluster: Cluster, window: UsageWindow): string {
+  const span = window.windowSeconds === 18_000 ? t("5h") : window.windowSeconds === 604_800 ? t("Wk") : windowName(window.windowSeconds);
+  if (cluster.caption === null) return span;
+  // A bucket with one window is named by whose it is ("fable"); with several, both.
+  return cluster.windows.length === 1 ? cluster.caption : `${cluster.caption} ${span}`;
 }
 
 /** How often the accounts that are not the active one are asked again. */
@@ -185,49 +162,66 @@ export function UsagePanel() {
   }
   if (entries.length === 0) return null;
   const now = Date.now();
-  const all = (entry: Entry) => entry.clusters.flatMap((cluster) => cluster.windows);
-  const each = entries.map((entry) => tightestLeft(all(entry)) ?? 0);
-  const total = Math.round(each.reduce((sum, left) => sum + left, 0) / each.length);
+  const limits = (entry: Entry) => entry.clusters.flatMap((cluster) => cluster.windows.map((window) => ({ cluster, window })));
+  // The limit that stops an account first: the one used the most.
+  const most = (entry: Entry) => limits(entry).reduce((worst, limit) => (limit.window.usedPercent > worst.window.usedPercent ? limit : worst));
+  const each = entries.map((entry) => usedOf(most(entry).window));
+  const total = Math.round(each.reduce((sum, used) => sum + used, 0) / each.length);
+  const around = 2 * Math.PI * 25;
   return (
-    <section aria-label={t("Usage left")} className="usage-panel">
+    <section aria-label={t("Usage")} className="usage-panel">
       {entries.length > 1 && (
-        <div className="usage-total" title={t("The average of what each account has left before its tightest limit. 100 is everything, 0 is nothing.")}>
-          <span className="usage-total-name">{t("Usage left")}</span>
+        <div className="usage-total" title={t("The average of how much each account has used of its tightest limit. 0 is nothing used, 100 is all of it.")}>
+          <span className="usage-total-name">{t("Usage")}</span>
           <span aria-hidden="true" className={`usage-bar ${tone(total)}`}>
             <i style={{ width: `${total}%` }} />
           </span>
           <b>{total}</b>
         </div>
       )}
-      {entries.map((entry) => {
-        const windows = all(entry);
-        // The line under the name is the limit that stops this account first.
-        const tightest = windows.reduce((least, window) => (window.usedPercent > least.usedPercent ? window : least), windows[0] as UsageWindow);
-        const note = windowNote(tightest, entry.fetchedAtUnixMs, now);
-        return (
-          <div className={`usage-account ${entry.limitReached ? "limit" : ""}`} key={entry.key}>
-            <span className="usage-account-rings">
-              {entry.clusters.map((cluster, index) => (
-                <Rings cluster={cluster} fetchedAtUnixMs={entry.fetchedAtUnixMs} key={cluster.caption ?? index} now={now} provider={entry.provider} />
-              ))}
-            </span>
-            <span className="usage-account-text">
+      <div className="usage-tiles">
+        {entries.map((entry) => {
+          const worst = most(entry);
+          const used = entry.limitReached ? 100 : usedOf(worst.window);
+          const note = windowNote(worst.window, entry.fetchedAtUnixMs, now);
+          const title = limits(entry)
+            .map(({ cluster, window }) => {
+              const words = windowNote(window, entry.fetchedAtUnixMs, now).text;
+              return `${cluster.caption ? `${cluster.caption} · ` : ""}${windowTitle(window)}: ${t("{percent} of 100 used", { percent: usedOf(window) })}${words ? ` · ${words}` : ""}`;
+            })
+            .join("\n");
+          return (
+            <div className={`usage-tile ${entry.limitReached ? "limit" : ""}`} key={entry.key} title={`${PROVIDER_LABELS[entry.provider]}${entry.plan ? ` (${entry.plan})` : ""}\n${title}`}>
+              <span className="usage-dial">
+                <svg aria-hidden="true" height="58" viewBox="0 0 58 58" width="58">
+                  <circle className="usage-ring-track" cx="29" cy="29" fill="none" r="25" strokeWidth="5" />
+                  {used > 0 && <circle className={`usage-ring-fill ${tone(used)}`} cx="29" cy="29" fill="none" r="25" strokeDasharray={`${(around * used) / 100} ${around}`} strokeLinecap="round" strokeWidth="5" transform="rotate(-90 29 29)" />}
+                </svg>
+                <b className={`usage-dial-number ${tone(used)}`}>{used}</b>
+                <span className="usage-dial-logo">
+                  <ProviderLogo provider={entry.provider} size={16} />
+                </span>
+              </span>
               <strong className="sidebar-meter-name">
                 {entry.account ?? PROVIDER_LABELS[entry.provider]}
                 {entry.account && entry.isDefault && <span className="usage-default" title={t("Default")} />}
               </strong>
-              <span className="usage-account-figures">
-                {entry.clusters[0]?.windows.map((window, index) => (
-                  <span className="usage-figure" key={index}>
-                    <b className={tone(leftOf(window))}>{leftOf(window)}</b> {windowTitle(window)}
+              <span className="usage-limits">
+                {limits(entry).map(({ cluster, window }, index) => (
+                  <span className="usage-limit" key={index}>
+                    <span aria-hidden="true" className={`usage-bar ${tone(usedOf(window))}`}>
+                      <i style={{ width: `${usedOf(window)}%` }} />
+                    </span>
+                    <span className="usage-limit-name">{shortName(cluster, window)}</span>
+                    <b className="usage-figure">{usedOf(window)}</b>
                   </span>
                 ))}
               </span>
               <span className={`usage-account-note ${note.warn || entry.limitReached ? "warn" : ""}`}>{entry.limitReached ? t("limit reached") : note.text}</span>
-            </span>
-          </div>
-        );
-      })}
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

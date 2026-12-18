@@ -205,15 +205,16 @@ export function UsageLeftMeter({ provider, model }: { provider: Provider; model:
   const quota = useStore((s) => s.quotas[provider]);
   const left = usageLeft(provider, model, quota?.windows);
   if (!left) return <span aria-hidden="true" className="model-usage empty" />;
-  const percent = Math.round(left.percent);
+  // The same scale as the sidebar: 0 is nothing used, 100 is all of it.
+  const used = 100 - Math.round(left.percent);
   const reset = left.resetsAt !== undefined ? left.resetsAt * 1000 - Date.now() : null;
-  const title = [t("{percent}% of your plan left for this model ({window})", { percent, window: left.kind.replace(/[_-]/g, " ") }), reset !== null && reset > 0 ? t("refills in {time}", { time: untilText(reset) }) : null].filter(Boolean).join(" · ");
+  const title = [t("{percent} of 100 used of your plan for this model ({window})", { percent: used, window: left.kind.replace(/[_-]/g, " ") }), reset !== null && reset > 0 ? t("refills in {time}", { time: untilText(reset) }) : null].filter(Boolean).join(" · ");
   return (
-    <span aria-label={title} className={`model-usage ${percent < 25 ? "low" : ""}`} role="img" title={title}>
+    <span aria-label={title} className={`model-usage ${used > 75 ? "low" : ""}`} role="img" title={title}>
       <span aria-hidden="true" className="model-usage-bar">
-        <i style={{ width: `${percent}%` }} />
+        <i style={{ width: `${used}%` }} />
       </span>
-      <span aria-hidden="true">{percent}%</span>
+      <span aria-hidden="true">{used}</span>
     </span>
   );
 }
