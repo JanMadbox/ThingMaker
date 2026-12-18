@@ -228,7 +228,7 @@ async fn an_orchestrator_delegates_over_mcp_and_awaits_the_report() {
     let id = client.send("tools/list", json!({}));
     let tools = tokio::task::block_in_place(|| client.reply(id));
     let names: Vec<&str> = tools["result"]["tools"].as_array().unwrap().iter().filter_map(|tool| tool["name"].as_str()).collect();
-    assert_eq!(names, ["list_workers", "delegate", "await_jobs", "job_status", "cancel_job", "chat_members", "chat_send"]);
+    assert_eq!(names, ["list_workers", "delegate", "await_jobs", "job_status", "cancel_job", "add_worker", "remove_worker", "chat_members", "chat_send"]);
 
     let workers = client.call("list_workers", json!({}));
     assert_eq!(workers["structuredContent"]["workers"][0]["name"], "luna");
@@ -946,5 +946,53 @@ async fn a_message_is_written_as_the_senders_with_a_receipt_kept_before_it_goes(
             assert!(started.task.starts_with("Orchestrator → sonnet: Which file?"), "the jobs list reads the message, not its wrapper: {}", started.task);
         }
         service.release("lead").await;
+    }
+}
+
+fn auto_team() -> Combo {
+    Combo { bench: team().workers, auto: Some(Default::default()), ..Default::default() }
+}
+
+#[tokio::test]
+async fn roster_changes_notify_once_and_require_auto_mode() {
+    let Some((service, _, _)) = service(&[]) else { return };
+    let root = tempfile::tempdir().unwrap();
+    service.register("lead", Provider::Claude, root.path().into(), team());
+    assert!(service.hire("lead", "luna").unwrap_err().contains("Team panel"));
+    assert_eq!(service.list_workers("lead").unwrap()["mode"], "fixed");
+    service.set_combo("lead", auto_team()).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    service.on_team(move |session, combo| {
+        assert_eq!(session, "lead");
+        tx.send(combo.clone()).unwrap();
+    });
+    let worker = service.hire("lead", " SONNET ").unwrap();
+    assert_eq!(service.hire("lead", "sonnet").unwrap(), worker);
+    assert_eq!(rx.try_recv().unwrap().workers, [worker.clone()]);
+    service.dismiss("lead", "sonnet").unwrap();
+    let changed = rx.try_recv().unwrap();
+    assert!(changed.workers.is_empty());
+    assert_eq!(changed.bench[0], worker);
+    assert!(rx.try_recv().is_err());
+    let list = service.list_workers("lead").unwrap();
+    assert_eq!(list["mode"], "auto");
+    assert_eq!(list["available"][0]["name"], "sonnet");
+}
+
+#[tokio::test]
+async fn delegation_hires_by_name_or_rank_and_protects_active_jobs() {
+    let Some((service, _, _)) = service(&[]) else { return };
+    let root = tempfile::tempdir().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    service.on_team(move |_, combo| tx.send(combo.workers[0].name.clone()).unwrap());
+    for (session, worker, expected) in [("named", Some("sonnet".into()), "sonnet"), ("ranked", None, "luna")] {
+        service.register(session, Provider::Claude, root.path().into(), auto_team());
+        let job = service.delegate(session, DelegateArgs { task: "Review".into(), worker, capability: Some("code".into()), ..Default::default() }).unwrap();
+        assert_eq!(job.worker, expected);
+        assert_eq!(rx.try_recv().unwrap(), expected);
+        let error = service.dismiss(session, expected).unwrap_err();
+        assert!(error.contains(&job.id) && error.contains("cancel_job"));
+        service.cancel(session, &job.id).await.unwrap();
+        service.release(session).await;
     }
 }

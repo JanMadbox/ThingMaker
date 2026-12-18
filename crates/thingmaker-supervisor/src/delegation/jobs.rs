@@ -377,7 +377,11 @@ struct State {
     retry: RetryPolicy,
 }
 
+type TeamListener = Arc<dyn Fn(&str, &Combo) + Send + Sync>;
+const FIXED_TEAM: &str = "The user manages this team. Ask them to add a helper in ThingMaker's Team panel.";
+
 struct Inner {
+    team_listener: std::sync::RwLock<Option<TeamListener>>,
     launcher: Arc<dyn WorkerLauncher>,
     on_change: Box<dyn Fn(&JobView) + Send + Sync>,
     state: Mutex<State>,
@@ -435,6 +439,7 @@ impl Delegation {
                 reaper: std::sync::atomic::AtomicBool::new(false),
                 idle: Mutex::new(WORKER_IDLE),
                 local_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+                team_listener: std::sync::RwLock::new(None),
                 chat_listener: std::sync::RwLock::new(None),
                 chat_expiry: Mutex::new(chat::DELIVERY_EXPIRY),
             }),
@@ -496,6 +501,99 @@ impl Delegation {
 
     pub fn combo(&self, session: &str) -> Option<Combo> {
         self.state().orchestrators.get(session).map(|orchestrator| orchestrator.combo.clone())
+    }
+
+    /// Called whenever the lead changes who is on its team (auto mode).
+    pub fn on_team(&self, callback: impl Fn(&str, &Combo) + Send + Sync + 'static) {
+        *self.inner.team_listener.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(callback));
+    }
+
+    fn notify_team(&self, session: &str, combo: &Combo) {
+        let listener = self.inner.team_listener.read().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(callback) = listener {
+            callback(session, combo);
+        }
+    }
+
+    /// Auto mode: brings `name` from the bench onto the team. A helper
+    /// already on it is returned as it is.
+    pub fn hire(&self, session: &str, name: &str) -> Result<WorkerSlot, String> {
+        let mut state = self.state();
+        let lead = state.orchestrators.get_mut(session).ok_or("This session has no team.")?;
+        let combo = &mut lead.combo;
+        combo.auto.as_ref().ok_or(FIXED_TEAM)?;
+        if let Some(worker) = combo.worker(name) {
+            return Ok(worker.clone());
+        }
+        let index = combo.bench.iter().position(|w| w.name.eq_ignore_ascii_case(name.trim())).ok_or_else(|| {
+            let names = combo.bench.iter().map(|w| w.name.as_str()).collect::<Vec<_>>().join(", ");
+            format!("No helper named {name:?} on the bench. available: [{names}]")
+        })?;
+        if combo.workers.len() >= 16 {
+            return Err("A team has at most 16 workers.".into());
+        }
+        if lead.provider == Provider::Local && combo.bench[index].provider != Provider::Local {
+            return Err("Local leads may only hire local helpers.".into());
+        }
+        let slot = combo.bench.remove(index);
+        combo.workers.push(slot.clone());
+        let snapshot = combo.clone();
+        drop(state);
+        self.notify_team(session, &snapshot);
+        Ok(slot)
+    }
+
+    /// Auto mode: sends `name` back to the front of the bench, unless it
+    /// still has a job running.
+    pub fn dismiss(&self, session: &str, name: &str) -> Result<(), String> {
+        let mut state = self.state();
+        let State { orchestrators, jobs, .. } = &mut *state;
+        let combo = &mut orchestrators.get_mut(session).ok_or("This session has no team.")?.combo;
+        combo.auto.as_ref().ok_or(FIXED_TEAM)?;
+        let index = combo.workers.iter().position(|w| w.name.eq_ignore_ascii_case(name.trim())).ok_or("No such worker on this team.")?;
+        if let Some(job) = jobs.values().map(|record| &record.view).find(|v| {
+            v.orchestrator == session && !v.chat && !v.status.is_finished() && v.worker.eq_ignore_ascii_case(name.trim())
+        }) {
+            return Err(format!("Wait for job {} to finish or use cancel_job first.", job.id));
+        }
+        combo.bench.insert(0, combo.workers.remove(index));
+        let snapshot = combo.clone();
+        drop(state);
+        self.notify_team(session, &snapshot);
+        Ok(())
+    }
+
+    /// Auto mode: before a task is routed, brings in the bench helper it
+    /// names, or the first one with the capability it asks for when nobody
+    /// on the team can take it.
+    fn hire_for_task(&self, session: &str, args: &DelegateArgs) -> Result<(), String> {
+        let state = self.state();
+        let Some(lead) = state.orchestrators.get(session) else { return Ok(()) };
+        let combo = &lead.combo;
+        if combo.auto.is_none() {
+            return Ok(());
+        }
+        let candidate = if let Some(name) = args.worker.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            combo.bench_slot(name)
+        } else if let Some(cap) = args.capability.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            // Someone on the team can take it, unless their account is spent:
+            // then a helper on another one is worth bringing in.
+            let now = now_unix_ms();
+            if combo.workers.iter().any(|w| w.has(cap) && !state.quotas.is_spent(w.provider, now)) {
+                return Ok(());
+            }
+            combo.bench.iter().find(|w| w.has(cap) && !state.quotas.is_spent(w.provider, now) && (lead.provider != Provider::Local || w.provider == Provider::Local))
+        } else if combo.workers.is_empty() {
+            return Err("Name a helper from `available` in `list_workers` or pass a capability.".into());
+        } else {
+            None
+        };
+        if let Some(slot) = candidate {
+            let name = slot.name.clone();
+            drop(state);
+            self.hire(session, &name)?;
+        }
+        Ok(())
     }
 
     /// Changes the team mid-session. The next `delegate` uses it; running
@@ -619,6 +717,9 @@ impl Delegation {
         let task = args.task.trim();
         if task.is_empty() {
             return Err("The task is empty. Describe the work the worker should do.".into());
+        }
+        if chat_message.is_none() && args.continue_job.as_deref().unwrap_or_default().trim().is_empty() {
+            self.hire_for_task(session, &args)?;
         }
         // What the jobs list and the worker's title say of a job a chat
         // message started: the message, not the wrapper it travels in.
@@ -1372,42 +1473,45 @@ impl Delegation {
             return Err("This session is not an orchestrator in ThingMaker.".into());
         };
         let now = now_unix_ms();
-        let workers: Vec<serde_json::Value> = orchestrator
-            .combo
-            .workers
-            .iter()
-            .map(|slot| {
-                let quota = state.quotas.get(slot.provider);
-                let availability = if state.quotas.is_spent(slot.provider, now) {
-                    let until = quota.and_then(QuotaSnapshot::available_again_at).map(super::combo::format_reset);
-                    match until {
-                        Some(until) => format!("out of quota until {until}"),
-                        None => "out of quota".to_string(),
-                    }
-                } else {
-                    match quota.map(|_| state.quotas.pressure(slot.provider)) {
-                        Some(used) => format!("available ({used:.0}% of the tightest window used)"),
-                        None => "available".to_string(),
-                    }
-                };
-                serde_json::json!({
-                    "name": slot.name,
-                    "provider": slot.provider.as_str(),
-                    "model": slot.model,
-                    "effort": slot.effort,
-                    "capabilities": slot.capabilities,
-                    "note": slot.note,
-                    "availability": availability,
-                })
+        let combo = &orchestrator.combo;
+        let describe = |slot: &WorkerSlot| {
+            let quota = state.quotas.get(slot.provider);
+            let availability = if state.quotas.is_spent(slot.provider, now) {
+                let until = quota.and_then(QuotaSnapshot::available_again_at).map(super::combo::format_reset);
+                match until {
+                    Some(until) => format!("out of quota until {until}"),
+                    None => "out of quota".to_string(),
+                }
+            } else {
+                match quota.map(|_| state.quotas.pressure(slot.provider)) {
+                    Some(used) => format!("available ({used:.0}% of the tightest window used)"),
+                    None => "available".to_string(),
+                }
+            };
+            serde_json::json!({
+                "name": slot.name,
+                "provider": slot.provider.as_str(),
+                "model": slot.model,
+                "effort": slot.effort,
+                "capabilities": slot.capabilities,
+                "note": slot.note,
+                "availability": availability,
             })
-            .collect();
+        };
+        let workers: Vec<_> = combo.workers.iter().map(describe).collect();
         let running = state.order.get(session).into_iter().flatten().filter(|id| state.jobs.get(*id).is_some_and(|record| !record.view.status.is_finished() && !record.view.chat)).count();
-        Ok(serde_json::json!({
+        let mut result = serde_json::json!({
+            "mode": if combo.auto.is_some() { "auto" } else { "fixed" },
             "orchestrator": orchestrator.provider.as_str(),
             "workers": workers,
             "runningJobs": running,
             "maxRunningJobs": MAX_RUNNING_JOBS,
-        }))
+        });
+        if combo.auto.is_some() {
+            result["available"] = serde_json::Value::Array(combo.bench.iter().map(describe).collect());
+            result["guidance"] = "This team is yours to shape. Answer questions and do small or quick tasks yourself, with no helpers. Bring a helper in (add_worker, or delegate to one from `available` by name or capability) only when a task is big enough to be worth handing off, can run in parallel with your own work, or needs something you cannot do yourself, such as images. Use remove_worker when a helper is no longer needed. The user sees the team change and can change it too.".into();
+        }
+        Ok(result)
     }
 }
 

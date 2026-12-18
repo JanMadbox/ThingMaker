@@ -722,7 +722,24 @@ export type Combo = {
   nativeSubagents: boolean;
   /** Who may use the team chat; absent is the default, cloud members only. */
   agentChat?: AgentChat;
+  /** Helpers that are not on the team but may join it: the lead brings one in
+   *  when the team is in auto mode, and the person can from the Team panel. */
+  bench?: WorkerSlot[];
+  /** Present when the lead manages who is on the team (auto mode): it starts
+   *  alone, brings helpers in from `bench` as the work needs, and sends them back. */
+  auto?: AutoTeam;
 };
+
+/** The filters an auto team picks its helpers under. The host keeps them; the interface applies them. */
+export type AutoTeam = {
+  /** Providers (and accounts, as `provider:account`) helpers may not run on. */
+  off?: string[];
+  /** Only models that run on this computer. */
+  localOnly?: boolean;
+};
+
+/** A session's team changed on the host: its lead brought a helper in or sent one back. */
+export const TEAM_EVENT = "thingmaker://team";
 
 /** A team with its chat setting changed; the default is left out, as the host stores it. */
 export function withAgentChat(combo: Combo, agentChat: AgentChat): Combo {
@@ -1895,6 +1912,8 @@ export type UiPrefs = {
   followUp: "queue" | "steer";
   /** The providers (and accounts, as `provider:account`) the auto team may not use. Absent: all are allowed. */
   autoTeamOff?: string[];
+  /** Whether the auto team uses only models that run on this computer. Absent: no. */
+  autoTeamLocalOnly?: boolean;
   /** Whether a newer ThingMaker found at startup is offered in a popup. Absent on older saves: on. */
   updateReminder?: boolean;
   /** Save a private, readable context archive on a leader change. Absent means on. */

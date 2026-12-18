@@ -20,7 +20,7 @@ use thingmaker_supervisor::{
             BoxFuture, RetryPolicy,
             chat::{ChatEvent, ChatView, Receipt},
         },
-        orchestrator_guidance,
+        auto_team_guidance, orchestrator_guidance,
         socket::{DelegationSocket, RELAY_ARG, server_entry, socket_path},
     },
     storage::{settings::GLOBAL_SCOPE, workspaces::SessionOrigin},
@@ -31,6 +31,8 @@ use super::{CommandResult, storage_error};
 use crate::state::AppState;
 
 pub const JOB_EVENT: &str = "thingmaker://job";
+/// The lead changed its roster. Payload is `{ handle, combo }`.
+pub const TEAM_EVENT: &str = "thingmaker://team";
 /// A session's agent chat changed; the payload is `{ handle }`, and the
 /// renderer asks for the chat again. Not passed on to the phone, which reads
 /// the chat when it shows it.
@@ -94,7 +96,7 @@ pub fn session_scope(row_id: &str) -> String {
 pub fn gemini_native(state: &AppState, resumed_row: Option<&str>, combo: &Combo) -> bool {
     match resumed_row {
         Some(row) => state.with_storage(|s| s.setting_get::<bool>(GEMINI_NATIVE_KEY, row)).ok().flatten().unwrap_or(false),
-        None => !combo.workers.is_empty(),
+        None => !combo.workers.is_empty() || combo.auto.is_some(),
     }
 }
 
@@ -111,6 +113,19 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         }
     });
     delegation.add_extension(Arc::new(super::continuity::ContinuityTools { app: app.clone() }));
+    let team = app.clone();
+    delegation.on_team(move |session, combo| {
+        let _ = team.emit(TEAM_EVENT, serde_json::json!({ "handle": session, "combo": combo }));
+        if let Some(state) = team.try_state::<AppState>() {
+            if let Some(row) = session_row_id(&state, session) {
+                if let Err(error) = state.with_storage(|s| s.setting_set(COMBO_KEY, &session_scope(&row), combo)) {
+                    tracing::warn!(session, ?error, "could not save the team");
+                }
+            } else {
+                tracing::warn!(session, "could not resolve the session row to save the team");
+            }
+        }
+    });
     let chat = app.clone();
     delegation.on_chat(move |event| match event {
         ChatEvent::Changed { session } => {
@@ -179,26 +194,32 @@ pub fn prepare_orchestrator(state: &AppState, key: &str, root: PathBuf, combo: &
     config.mcp_servers = vec![server_entry(&program, &[RELAY_ARG.to_string()], socket.path(), &token)];
     config.leads_team = true;
     let withheld = combo.withholds_native_subagents();
-    let guidance = orchestrator_guidance(withheld);
+    let guidance_for = |withheld| {
+        let mut text = orchestrator_guidance(withheld);
+        if combo.auto.is_some() {
+            text.push_str(auto_team_guidance());
+        }
+        text
+    };
     match launch {
         AgentLaunch::Claude(options) => {
             if withheld {
                 options.disallowed_tools = vec!["Agent".into(), "Task".into()];
             }
-            options.append_system_prompt = Some(guidance);
+            options.append_system_prompt = Some(guidance_for(withheld));
             config.environment = config.environment.clone().with_set("MCP_TOOL_TIMEOUT", CLAUDE_MCP_TOOL_TIMEOUT_MS);
         }
         AgentLaunch::Codex(options) => {
             if withheld {
                 options.config.insert(thingmaker_supervisor::agents::codex::launch::MULTI_AGENT_FEATURE.into(), serde_json::Value::Bool(false));
             }
-            options.developer_instructions = Some(guidance);
+            options.developer_instructions = Some(guidance_for(withheld));
         }
         AgentLaunch::Gemini(options) => {
             // Native ACP's system-prompt extension has no established payload
             // contract here. Use an ordinary prompt block instead of guessing.
             // Do not claim native subagent tools have been disabled.
-            let mut prompt = orchestrator_guidance(false);
+            let mut prompt = guidance_for(false);
             if withheld {
                 prompt.push_str(" For delegated work, use only the selected team workers through the team tools; do not start native subagents.");
             }
@@ -381,8 +402,12 @@ fn delegation(state: &AppState) -> CommandResult<&Delegation> {
 
 /// The desktop row of a live attachment, for persisting its team.
 fn row_id(state: &AppState, handle: &SessionHandle) -> Option<String> {
-    let agent_id = state.agent_session_id(&handle.id);
-    let (_, root) = state.actor_entries().into_iter().find(|(id, _)| *id == handle.id)?;
+    session_row_id(state, &handle.id)
+}
+
+fn session_row_id(state: &AppState, session: &str) -> Option<String> {
+    let agent_id = state.agent_session_id(session);
+    let (_, root) = state.actor_entries().into_iter().find(|(id, _)| id == session)?;
     let workspace = state.with_storage(|s| s.workspace_by_root(&root.to_string_lossy())).ok().flatten()?;
     state.with_storage(|s| s.session_by_agent_id(&workspace.id, &agent_id)).ok().flatten().map(|row| row.id)
 }
@@ -404,6 +429,9 @@ pub struct ComboSetRequest {
 /// session's next attachment too.
 #[tauri::command]
 pub fn delegation_combo_set(request: ComboSetRequest, state: State<'_, AppState>) -> CommandResult<Combo> {
+    if request.combo.bench.len() > 24 {
+        return Err(DesktopError::io("a bench has at most 24 helpers"));
+    }
     if request.combo.workers.len() > 16 {
         return Err(DesktopError::io("a team has at most 16 workers"));
     }

@@ -18,7 +18,7 @@ pub mod jobs;
 pub mod mcp;
 pub mod socket;
 
-pub use combo::{AgentChat, Combo, QuotaBook, WorkerSlot};
+pub use combo::{AgentChat, AutoTeam, Combo, QuotaBook, WorkerSlot};
 pub use jobs::{Caller, Delegation, JobStatus, JobView, TeamExtension, WorkerLauncher, WorkerSpec};
 
 /// What an orchestrator is told on top of the MCP server's own
@@ -34,4 +34,8 @@ Delegate independent tasks together, then `await_jobs`. Workers share the worksp
         text.push_str(" Your own subagent tool is turned off for this session: delegate through the `team` tools instead.");
     }
     text
+}
+
+pub fn auto_team_guidance() -> &'static str {
+    " This session's team is in auto mode: it starts with no helpers. Answer questions and do small tasks yourself. When a task is worth handing off, bring in a helper from the `available` list that `list_workers` returns (`add_worker`, or `delegate` to it by name or capability), and `remove_worker` when it is no longer needed."
 }

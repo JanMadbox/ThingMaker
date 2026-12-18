@@ -22,7 +22,7 @@ pub const INSTRUCTIONS: &str = "ThingMaker runs a team for this session: workers
 Use `list_workers` to see the team (it can change during the session), `delegate` to hand a worker a self-contained task (it answers with a job id at once), \
 and `await_jobs` to wait for reports. Delegate independent tasks together, and keep every worker busy: `await_jobs` returns as soon as any one job finishes, so give that worker its next task at once rather than waiting for the whole batch — one slow task should never hold up the rest. \
 Workers share the workspace but not your conversation. Keep a short project brief at docs/big-thing/BRIEF.md — what the project is, its layout and key files, conventions, how to build and how to run one targeted test, under 80 lines: ThingMaker attaches it to every task a worker gets, so workers start without re-reading the codebase. \
-Check a worker's result before you rely on it.";
+Check a worker's result before you rely on it. When list_workers says mode auto, the roster is yours: do small things yourself, and add or remove helpers as the work needs.";
 
 /// What a worker's reduced server says about itself.
 pub const WORKER_INSTRUCTIONS: &str = "ThingMaker gives this worker the project's shared memory and its run's task board. \
@@ -96,6 +96,16 @@ fn tools() -> Value {
                 "additionalProperties": false
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false }
+        },
+        {
+            "name": "add_worker",
+            "description": "Brings a helper from `available` in list_workers onto the team. Only when list_workers says mode auto. Add one when a task is worth handing off; do small tasks yourself.",
+            "inputSchema": {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}
+        },
+        {
+            "name": "remove_worker",
+            "description": "Sends a helper that is no longer needed back to `available`. Only in auto mode; refused while it still has a running job.",
+            "inputSchema": {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}
         }
     ])
 }
@@ -223,6 +233,14 @@ async fn call_tool(delegation: &Delegation, session: &str, name: &str, arguments
             Some(Err(error)) => error_result(&error),
             None => error_result("job_status needs a job_id"),
         },
+        action @ ("add_worker" | "remove_worker") => {
+            let Some(name) = string("name") else { return error_result("A helper name is required") };
+            let change = if action == "add_worker" { delegation.hire(session, &name).map(drop) } else { delegation.dismiss(session, &name) };
+            match change.and_then(|_| delegation.list_workers(session)) {
+                Ok(value) => text_result(&value, false),
+                Err(error) => error_result(&error),
+            }
+        }
         "cancel_job" => match string("job_id") {
             Some(id) => match delegation.cancel(session, &id).await {
                 Ok(job) => text_result(&job_for_model(&job), false),
@@ -359,7 +377,7 @@ mod tests {
     fn every_tool_has_an_object_schema_and_the_names_the_guidance_uses() {
         let tools = tools();
         let names: Vec<&str> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_workers", "delegate", "await_jobs", "job_status", "cancel_job"]);
+        assert_eq!(names, ["list_workers", "delegate", "await_jobs", "job_status", "cancel_job", "add_worker", "remove_worker"]);
         for tool in tools.as_array().unwrap() {
             assert_eq!(tool["inputSchema"]["type"], "object");
         }

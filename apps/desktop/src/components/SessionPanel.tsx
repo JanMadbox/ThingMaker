@@ -11,6 +11,7 @@ import { SubmissionStatus } from "./SubmissionStatus";
 import { useVoiceInput } from "./VoiceInput";
 import { PendingPrompt } from "./PendingPrompt";
 import { TeamChip } from "./TeamEditor";
+import { TeamPanel } from "./TeamPanel";
 import { FilesPane } from "./FilesPane";
 import { ChangesPane } from "./ChangesPane";
 import { TerminalPane } from "./TerminalPane";
@@ -997,6 +998,13 @@ export function SessionPanel({ sessionId }: { sessionId: string }) {
   const isWorker = useStore((s) => isWorkerIn(s, sessionId, s.sessions[sessionId]));
   // A local chat only talks: no helpers, Big Thing or Ultra-Review.
   const localChat = isLocalChat(session?.snapshot);
+  const teamPanelOpen = useStore((s) => s.teamPanelOpen);
+  const setTeamPanelOpen = useStore((s) => s.setTeamPanelOpen);
+  const teamSize = useStore((s) => s.teams[sessionId]?.workers.length ?? 0);
+  const teamAuto = useStore((s) => s.teams[sessionId]?.auto !== undefined);
+  // A helper's own session, a quick chat and a local chat lead nobody.
+  const teamAllowed = !IS_REMOTE && !quick && !isWorker && !localChat;
+  const teamShown = teamAllowed && teamPanelOpen;
   const setSessionTab = useStore((s) => s.setSessionTab);
   useEffect(() => {
     if ((isWorker || localChat) && (tab === "odyssey" || tab === "ultrareview")) setSessionTab("transcript");
@@ -1114,7 +1122,8 @@ export function SessionPanel({ sessionId }: { sessionId: string }) {
   ];
 
   return (
-    <section className={`panel session-panel ${fileDrop.dropping ? "drop-target" : ""} ${quick ? "session-quick" : ""}`} {...(tab === "transcript" ? fileDrop.handlers : {})}>
+    <section className={`panel session-panel ${fileDrop.dropping ? "drop-target" : ""} ${quick ? "session-quick" : ""} ${teamShown ? "session-team-open" : ""}`} {...(tab === "transcript" ? fileDrop.handlers : {})}>
+      {teamShown && <TeamPanel onClose={() => setTeamPanelOpen(false)} sessionId={sessionId} />}
       <>
       <header className="session-header">
         <h2
@@ -1182,6 +1191,17 @@ export function SessionPanel({ sessionId }: { sessionId: string }) {
             place in the bar went to the commands left running in the
             background, which nothing else shows once a turn has ended. */}
         <BackgroundTasksButton sessionId={sessionId} />
+        {teamAllowed && (
+          <button
+            aria-pressed={teamShown}
+            className={`chip chip-button team-panel-toggle ${teamShown ? "chip-active" : ""}`}
+            onClick={() => setTeamPanelOpen(!teamPanelOpen)}
+            title={t("Who works in this conversation: the lead, its helpers, and who could join")}
+            type="button"
+          >
+            <IconAgents size={12} /> {teamAuto ? t("Team · auto · {count}", { count: teamSize }) : t("Team · {count}", { count: teamSize })}
+          </button>
+        )}
         {/* Ultra-Review lives in the menu; a running one shows its phase on the trigger. */}
         {!IS_REMOTE && (
           <ViewsMenu

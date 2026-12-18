@@ -117,10 +117,23 @@ impl AgentChat {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoTeam {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_only: bool,
+}
+
 /// The team behind one orchestrator session.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Combo {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bench: Vec<WorkerSlot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto: Option<AutoTeam>,
     #[serde(default)]
     pub workers: Vec<WorkerSlot>,
     /// Whether the orchestrator may also start its own provider's subagents
@@ -139,20 +152,30 @@ impl Combo {
     /// Names made unique and non-empty, blank capabilities dropped. What the
     /// picker sends is trusted to be close, not exact.
     pub fn normalized(mut self) -> Self {
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for (index, worker) in self.workers.iter_mut().enumerate() {
+        let mut seen = std::collections::HashSet::new();
+        let mut tidy = |index: usize, worker: &mut WorkerSlot| {
             let mut base = worker.name.trim().to_string();
             if base.is_empty() {
                 base = worker.model.clone().unwrap_or_else(|| format!("{}-{}", worker.provider.as_str(), index + 1));
             }
-            let count = seen.entry(base.to_ascii_lowercase()).or_insert(0);
-            *count += 1;
-            worker.name = if *count == 1 { base } else { format!("{base}-{count}") };
+            worker.name = base.clone();
+            let mut suffix = 1;
+            while !seen.insert(worker.name.to_ascii_lowercase()) {
+                suffix += 1;
+                worker.name = format!("{base}-{suffix}");
+            }
             worker.prompt = worker.prompt.take().map(|prompt| prompt.trim().chars().take(WORKER_PROMPT_CHARS).collect::<String>()).filter(|prompt| !prompt.is_empty());
             worker.capabilities.retain(|capability| !capability.trim().is_empty());
             for capability in &mut worker.capabilities {
                 *capability = capability.trim().to_ascii_lowercase();
             }
+        };
+        for (index, worker) in self.workers.iter_mut().enumerate() {
+            tidy(index, worker);
+        }
+        self.bench.retain(|slot| !self.workers.iter().any(|w| w.name.eq_ignore_ascii_case(slot.name.trim())));
+        for (index, worker) in self.bench.iter_mut().enumerate() {
+            tidy(index, worker);
         }
         self
     }
@@ -161,6 +184,10 @@ impl Combo {
     /// there is someone else to hand work to.
     pub fn withholds_native_subagents(&self) -> bool {
         !self.workers.is_empty() && !self.native_subagents
+    }
+
+    pub fn bench_slot(&self, name: &str) -> Option<&WorkerSlot> {
+        self.bench.iter().find(|slot| slot.name.eq_ignore_ascii_case(name.trim()))
     }
 
     pub fn worker(&self, name: &str) -> Option<&WorkerSlot> {
@@ -508,5 +535,18 @@ mod tests {
         let all = Combo { agent_chat: AgentChat::All, ..Combo::default() };
         assert_eq!(serde_json::to_value(&all).unwrap()["agentChat"], "all");
         assert_eq!(serde_json::from_value::<Combo>(serde_json::to_value(&all).unwrap()).unwrap(), all);
+    }
+
+    #[test]
+    fn roster_json_and_normalization() {
+        let old = r#"{"workers":[],"nativeSubagents":false}"#;
+        assert_eq!(serde_json::to_string(&serde_json::from_str::<Combo>(old).unwrap()).unwrap(), old);
+        let mut combo = team();
+        combo.auto = Some(AutoTeam { off: vec!["x".into()], local_only: true });
+        combo.bench = vec![slot(&combo.workers[0].name.to_uppercase(), Provider::Claude, &[]), slot(" Spare ", Provider::Codex, &[" Code "])];
+        let combo = combo.normalized();
+        assert_eq!(combo.bench.len(), 1);
+        assert!(combo.bench_slot(" spare ").unwrap().has("code"));
+        assert_eq!(serde_json::from_value::<Combo>(serde_json::to_value(&combo).unwrap()).unwrap(), combo);
     }
 }

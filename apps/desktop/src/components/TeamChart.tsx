@@ -127,9 +127,9 @@ function EffortSwitch({ model, value, onChange, noDefault = false }: { model: Pr
   const at = Math.max(0, steps.indexOf(value));
   const name = value ?? t("Default");
   return (
-    <span className="effort-slider">
+    <span className="team-effort">
       <input aria-label={t("Effort")} aria-valuetext={name} max={Math.max(1, steps.length - 1)} min={0} onChange={(event) => onChange(steps[Number(event.target.value)])} step={1} style={{ "--at": `${(at / Math.max(1, steps.length - 1)) * 100}%` } as CSSProperties} type="range" value={at} />
-      <span className="effort-slider-value">{name}</span>
+      <span className="team-effort-value">{name}</span>
     </span>
   );
 }

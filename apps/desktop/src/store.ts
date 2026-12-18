@@ -54,7 +54,7 @@ import type {
   ProviderVersion,
   TurnPhase,
 } from "@thingmaker/contracts";
-import { CREW_OPEN_EVENT, EMPTY_COMBO, JOB_EVENT, TEAM_CHAT_EVENT, type TeamChatView, ULTRA_REVIEW_EVENT, type UltraReview, type UrDecision, type UrStartRequest, SESSION_TITLE_EVENT, type SessionTitleChange, ODYSSEY_STATE_NOTE, PROVIDERS, PROVIDER_LABELS, BIGTHING_EVENT, asConfigOptions, ACCOUNT_PROVIDERS, isEffortOption, isRetiredModel, localAgentHarness, parseLocalModel, type LocalSessionSetup, type AccountView, type Combo, type JobView, type ProviderModel, type BigThingEvent, type BigThingRuntime, type NestedReport, type TeamPreset, type RenameReport, type WipeReport, type WorkerSlot, isLocalImageModel } from "@thingmaker/contracts";
+import { CREW_OPEN_EVENT, EMPTY_COMBO, JOB_EVENT, TEAM_EVENT, TEAM_CHAT_EVENT, type TeamChatView, ULTRA_REVIEW_EVENT, type UltraReview, type UrDecision, type UrStartRequest, SESSION_TITLE_EVENT, type SessionTitleChange, ODYSSEY_STATE_NOTE, PROVIDERS, PROVIDER_LABELS, BIGTHING_EVENT, asConfigOptions, ACCOUNT_PROVIDERS, isEffortOption, isRetiredModel, localAgentHarness, parseLocalModel, type LocalSessionSetup, type AccountView, type Combo, type JobView, type ProviderModel, type BigThingEvent, type BigThingRuntime, type NestedReport, type TeamPreset, type RenameReport, type WipeReport, type WorkerSlot, isLocalImageModel } from "@thingmaker/contracts";
 import { isLocalChat } from "./localModels";
 import { HANDOFF_SPLIT, handoffBrief, hasConversation, helperPresetFrom, newPreset, readHelperPresets, readPresets, uniqueName, upsertHelperPreset, upsertJob, upsertPreset, withoutHandoff, type HelperPreset } from "./team";
 import { copiesItself, forkBranch, forkTitle, type ForkPoint } from "./fork";
@@ -68,6 +68,14 @@ import { helperContentHash, teamContentHash } from "./teamFile";
 /** Preference keys (scope `ui`) for saved teams. */
 const TEAM_PRESETS_KEY = "teamPresets";
 const HELPER_PRESETS_KEY = "helperPresets";
+const TEAM_PANEL_KEY = "thingmaker.teamPanelOpen";
+function readTeamPanelOpen(): boolean {
+  try {
+    return localStorage.getItem(TEAM_PANEL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 const DEFAULT_PRESET_KEY = "defaultTeamPreset";
 const PROJECT_TEAM_PRESETS_KEY = "projectTeamPresets";
 /** Catalog update versions the person asked not to be reminded about, by team or helper id. */
@@ -366,6 +374,9 @@ type State = {
   applyContextBundle: (sessionId: string, bundle: ContextBundle) => void;
   setPaletteOpen: (open: boolean) => void;
   setSessionTab: (tab: SessionTab) => void;
+  /** Whether the Team panel is open beside the conversation. */
+  teamPanelOpen: boolean;
+  setTeamPanelOpen: (open: boolean) => void;
   /** Open the Big Thing tab, at a milestone (0-based) when one is given. */
   openBigThingAt: (sessionId: string, milestone: number | null) => void;
   /** Open the conversation at one of its cards. */
@@ -1399,6 +1410,7 @@ export const useStore = create<State>((set, get) => ({
   contextBundles: {},
   paletteOpen: false,
   sessionTab: "transcript",
+  teamPanelOpen: readTeamPanelOpen(),
   navHistory: [{ view: { kind: "welcome" }, tab: null }],
   navIndex: 0,
   odysseyFocus: null,
@@ -1485,6 +1497,8 @@ export const useStore = create<State>((set, get) => ({
       }
       void get().loadQuickChats();
       void listen<JobView>(JOB_EVENT, (event) => get().noteJob(event.payload));
+      // The lead brought a helper in or sent one back: the team shown follows.
+      void listen<{ handle: string; combo: Combo }>(TEAM_EVENT, (event) => set({ teams: { ...get().teams, [event.payload.handle]: event.payload.combo } }));
       void listen<{ handle: string }>(TEAM_CHAT_EVENT, (event) => void get().loadTeamChat(event.payload.handle));
       void listen<UltraReview>(ULTRA_REVIEW_EVENT, (event) => get().noteUltraReview(event.payload));
       void listen<BigThingEvent>(BIGTHING_EVENT, (event) => get().noteBigThing(event.payload));
@@ -2575,6 +2589,15 @@ export const useStore = create<State>((set, get) => ({
 
   setSessionTab(tab) {
     set({ sessionTab: tab });
+  },
+
+  setTeamPanelOpen(open) {
+    try {
+      localStorage.setItem(TEAM_PANEL_KEY, open ? "1" : "0");
+    } catch {
+      // Private mode or no storage: the panel still opens, it is only not remembered.
+    }
+    set({ teamPanelOpen: open });
   },
 
   openBigThingAt(sessionId, milestone) {

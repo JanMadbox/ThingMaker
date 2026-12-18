@@ -194,7 +194,7 @@ export function TeamChip({ sessionId, disabled }: { sessionId: string; disabled:
         title={unset ? t("Work with a team in this session") : t("Team: {summary}", { summary: teamSummary(team) })}
         type="button"
       >
-        <span className="team-chip-label">{unset ? t("Set team") : t("team: {label}", { label })}</span>
+        <span className="team-chip-label">{team.auto ? (team.workers.length === 0 ? t("team: auto") : t("team: auto · {label}", { label })) : unset ? t("Set team") : t("team: {label}", { label })}</span>
         {running > 0 && <span>· {t("{count} working", { count: running })}</span>}
         <IconChevron open size={11} />
       </button>

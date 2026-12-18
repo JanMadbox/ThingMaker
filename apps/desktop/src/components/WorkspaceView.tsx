@@ -16,13 +16,14 @@ import { RenameFolderDialog } from "./RenameFolderDialog";
 import { ProviderMark } from "./ProviderMark";
 import { relative, RowMenu, type Row } from "./Sidebar";
 import { IconArrowUp, IconBranch, IconCheck, IconChevron, IconDots, IconPlug, IconSpark } from "./icons";
-import { allowedSources, autoSources, buildAutoTeam, type AutoSource } from "../autoTeam";
+import { autoSources, buildAutoTeam, filteredSources, type AutoSource } from "../autoTeam";
+import { SourceFilters } from "./TeamPanel";
 import { usableProviders } from "../teamRoles";
 import { useAccounts } from "./ModelProfile";
 import { ProviderLogo } from "./ProviderLogo";
 import { t } from "../i18n";
 import { MemberResources } from "./MemberResources";
-import type { MemberResourceSelection } from "@thingmaker/contracts";
+import type { AutoTeam, MemberResourceSelection } from "@thingmaker/contracts";
 import { localKindLabel } from "../localModels";
 import { TemporaryChatButton, TemporaryChatNote } from "./TemporaryChat";
 import type { AttachmentSnapshot } from "@thingmaker/contracts";
@@ -241,6 +242,8 @@ export function StartBox({
   const catalogs = useStore((s) => s.providerModels);
   const quotas = useStore((s) => s.quotas);
   const autoOff = useStore((s) => s.uiPrefs.autoTeamOff);
+  const autoLocalOnly = useStore((s) => s.uiPrefs.autoTeamLocalOnly);
+  const autoFilter = useMemo<AutoTeam>(() => ({ ...(autoOff?.length ? { off: autoOff } : {}), ...(autoLocalOnly ? { localOnly: true } : {}) }), [autoOff, autoLocalOnly]);
   const setUiPrefs = useStore((s) => s.setUiPrefs);
   const sources = useMemo(() => autoSources(usableProviders(providers), accounts), [providers, accounts]);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -279,8 +282,10 @@ export function StartBox({
       else void openSessionWithPreset(workspaceId, preset, message);
     } else {
       // The auto team is made now, from what each account has left at this moment.
-      const combo = auto ? buildAutoTeam({ catalogs, sources: allowedSources(sources, autoOff), quotas, lead: { provider: chosen, model: selectedModel ?? null } }) : null;
-      void openSession(workspaceId, { mode: "new" }, chosen, { ...(model ? { model } : {}), ...(combo?.workers.length ? { combo } : {}), ...(message ? { message } : {}), ...((localAgent || cloudAgent) && resources ? { resources } : {}), ...(attachments.length ? { attachments } : {}) });
+      // Nobody is on it yet: the helpers wait until the lead, or the person, brings one in.
+      // With nobody who could join, the session is simply the lead's.
+      const combo = auto ? buildAutoTeam({ catalogs, sources, quotas, lead: { provider: chosen, model: selectedModel ?? null } }, autoFilter) : null;
+      void openSession(workspaceId, { mode: "new" }, chosen, { ...(model ? { model } : {}), ...(combo?.bench?.length ? { combo } : {}), ...(message ? { message } : {}), ...((localAgent || cloudAgent) && resources ? { resources } : {}), ...(attachments.length ? { attachments } : {}) });
     }
     for (const file of attachments) removeAttachment(attachmentKey, file.id);
     setText("");
@@ -330,7 +335,7 @@ export function StartBox({
           />
         )}
         <TeamChoice onEdit={() => setView({ kind: "teams" })} onPick={setTeamChoice} presets={presets} team={team} />
-        {auto && <SourcesChoice off={autoOff ?? []} onChange={(next) => void setUiPrefs({ autoTeamOff: next })} sources={sources} />}
+        {auto && <SourcesChoice filter={autoFilter} onChange={(next) => void setUiPrefs({ autoTeamOff: next.off ?? [], autoTeamLocalOnly: next.localOnly === true })} sources={sources} />}
         {((localAgent && selectedModel) || cloudAgent) && (
           <SkillsChoice count={resources ? resources.skills.length + resources.mcps.length : null}>
             <MemberResources initialWorkspace={workspaceId} worker={{ name, provider: localAgent ? "local" : chosen, capabilities: [], ...(selectedModel ? { model: selectedModel } : {}), ...(resources ? { resources } : {}) }} onChange={(worker) => { if (localAgent) setModel(worker.model ?? null); setResources(worker.resources); }} />
@@ -494,14 +499,13 @@ function TeamChoice({ team, presets, onPick, onEdit }: { team: TeamPreset | "aut
 }
 
 /** Which providers, and which of their accounts, the auto team may put helpers on. */
-function SourcesChoice({ sources, off, onChange }: { sources: AutoSource[]; off: string[]; onChange: (off: string[]) => void }) {
+function SourcesChoice({ sources, filter, onChange }: { sources: AutoSource[]; filter: AutoTeam; onChange: (filter: AutoTeam) => void }) {
   const [open, setOpen] = useState(false);
   const close = useMemo(() => () => setOpen(false), []);
   const root = useDismiss(open, close);
-  const on = allowedSources(sources, off);
+  const on = filteredSources(sources, filter);
   // One logo per provider in use, however many of its accounts are on.
   const logos = [...new Set(on.map((source) => source.provider))];
-  const toggle = (key: string) => onChange(off.includes(key) ? off.filter((entry) => entry !== key) : [...off, key]);
   return (
     <div className="model-menu-anchor" ref={root}>
       <button aria-expanded={open} aria-haspopup="menu" aria-label={t("Providers for the auto team: {count} of {all}", { count: on.length, all: sources.length })} className="model-chip" onClick={() => setOpen(!open)} title={t("Where the auto team may put helpers")} type="button">
@@ -512,14 +516,7 @@ function SourcesChoice({ sources, off, onChange }: { sources: AutoSource[]; off:
       {open && (
         <div className="context-menu home-choice-menu" role="menu">
           <span className="home-choice-label">{t("Helpers may run on")}</span>
-          {sources.map((source) => (
-            <button aria-checked={!off.includes(source.key)} className="context-item context-item-row" key={source.key} onClick={() => toggle(source.key)} role="menuitemcheckbox" type="button">
-              {off.includes(source.key) ? <span className="home-choice-slot" /> : <IconCheck size={12} />}
-              <ProviderLogo provider={source.provider} size={14} />
-              {PROVIDER_LABELS[source.provider]}
-              {source.label && <span className="muted">· {source.label}</span>}
-            </button>
-          ))}
+          <SourceFilters filter={filter} inMenu onChange={onChange} sources={sources} />
         </div>
       )}
     </div>

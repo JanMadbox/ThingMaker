@@ -79,7 +79,7 @@ impl Runner for DelegationRunner {
         };
         // Reviewers answer the review's own rounds and nothing else: a panel
         // that could confer on the side would stop being several opinions.
-        let combo = Combo { workers: review.reviewers.iter().map(Self::slot).collect(), native_subagents: false, agent_chat: AgentChat::Off };
+        let combo = Combo { workers: review.reviewers.iter().map(Self::slot).collect(), native_subagents: false, agent_chat: AgentChat::Off, ..Default::default() };
         self.delegation.register(&review.orchestrator_key(), lead, PathBuf::from(&review.root), combo);
         Ok(())
     }

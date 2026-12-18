@@ -1,5 +1,7 @@
 /**
- * The auto team: helpers picked for a session instead of a saved team.
+ * The auto team: helpers picked for a session instead of a saved team. They
+ * wait on the team's bench, and join when the lead (or the person) brings
+ * them in: a question the lead can answer alone starts nobody.
  *
  * For each kind of work (code, review, research, quick edits, interface
  * design, pictures) it takes the models that measure best for it among the
@@ -8,7 +10,7 @@
  * starts on; it reads each helper's note (what it is for and how it scored)
  * and chooses per task, and the host still spreads work by usage left.
  */
-import { isLocalImageModel, type AccountView, type Combo, type Provider, type ProviderModel, type QuotaSnapshot, type WorkerSlot } from "@thingmaker/contracts";
+import { isLocalImageModel, type AccountView, type AutoTeam, type Combo, type Provider, type ProviderModel, type QuotaSnapshot, type WorkerSlot } from "@thingmaker/contracts";
 import { groupEffortVariants, modelRank, profileFor, scoreRows, usageLeft } from "./modelProfiles";
 import { LOCAL_ARTIST_NOTE } from "./localModels";
 import { shortName, uniqueName } from "./team";
@@ -61,7 +63,84 @@ function scoresNote(model: ProviderModel, effort: string | undefined): string {
   return scoreRows(profile, effort).rows.map((row) => words[row.key]?.(row.value)).filter(Boolean).join(", ");
 }
 
-export function buildAutoTeam({ catalogs, sources, quotas, lead }: { catalogs: Catalogs; sources: AutoSource[]; quotas: Partial<Record<Provider, QuotaSnapshot>>; lead: { provider: Provider; model?: string | null } }): Combo {
+/** What the helpers are picked from: the models on offer, where they may run, and how much each account has left. */
+export type AutoContext = { catalogs: Catalogs; sources: AutoSource[]; quotas: Partial<Record<Provider, QuotaSnapshot>>; lead: { provider: Provider; model?: string | null } };
+
+/** The sources a team's filters leave: none the person switched off, and only this computer's when they asked for that. */
+export function filteredSources(sources: AutoSource[], filter: AutoTeam | undefined): AutoSource[] {
+  return allowedSources(sources, filter?.off).filter((source) => !filter?.localOnly || source.provider === "local");
+}
+
+/** Whether a helper may run under the filters: its provider, and its account when the provider has several. */
+export function helperAllowed(worker: WorkerSlot, sources: AutoSource[], filter: AutoTeam | undefined): boolean {
+  if (filter?.localOnly && worker.provider !== "local") return false;
+  const own = sources.filter((source) => source.provider === worker.provider);
+  // A provider that is not listed (signed out since) is not ruled out by a filter.
+  if (own.length === 0) return true;
+  const allowed = filteredSources(own, filter);
+  return worker.account ? allowed.some((source) => !source.account || source.account === worker.account) : allowed.some((source) => source.active);
+}
+
+/** Two helpers that are the same seat: one model at one effort on one account. */
+const seat = (worker: WorkerSlot) => `${worker.provider}|${worker.account ?? ""}|${worker.model ?? ""}|${worker.effort ?? ""}`;
+
+/**
+ * A team in auto mode: nobody on it yet, and the best helper for each kind of
+ * work waiting on the bench. The lead answers alone until the work calls for
+ * a helper, then brings one in; the person can too, from the Team panel.
+ */
+export function buildAutoTeam(context: AutoContext, filter: AutoTeam = {}): Combo {
+  const bench = pickHelpers({ ...context, sources: filteredSources(context.sources, filter) }, filter.localOnly === true);
+  return { workers: [], bench, nativeSubagents: true, auto: tidyFilter(filter) };
+}
+
+/** A filter as it is stored: nothing that is off left in. */
+export function tidyFilter(filter: AutoTeam): AutoTeam {
+  return { ...(filter.off?.length ? { off: [...filter.off] } : {}), ...(filter.localOnly ? { localOnly: true } : {}) };
+}
+
+/**
+ * A session's team under new filters (or newer usage readings): helpers the
+ * filters rule out leave the team, and the bench is picked again, without the
+ * ones already on it. `auto` stays as the team has it.
+ */
+export function refreshTeam(combo: Combo, context: AutoContext, filter: AutoTeam): Combo {
+  const workers = combo.workers.filter((worker) => helperAllowed(worker, context.sources, filter));
+  const taken = new Set(workers.map(seat));
+  const names = workers.map((worker) => worker.name);
+  const bench: WorkerSlot[] = [];
+  for (const candidate of pickHelpers({ ...context, sources: filteredSources(context.sources, filter) }, filter.localOnly === true)) {
+    if (taken.has(seat(candidate))) continue;
+    const name = uniqueName(candidate.name, names);
+    names.push(name);
+    bench.push({ ...candidate, name });
+  }
+  const { bench: _bench, ...rest } = combo;
+  return { ...rest, workers, ...(bench.length ? { bench } : {}) };
+}
+
+/** A helper moved from the bench onto the team. */
+export function hireHelper(combo: Combo, name: string): Combo {
+  const helper = combo.bench?.find((entry) => entry.name === name);
+  if (!helper) return combo;
+  return { ...combo, workers: [...combo.workers, helper], bench: (combo.bench ?? []).filter((entry) => entry.name !== name) };
+}
+
+/** A helper taken off the team: back to the front of the bench, to be brought in again. */
+export function dismissHelper(combo: Combo, name: string): Combo {
+  const helper = combo.workers.find((entry) => entry.name === name);
+  if (!helper) return combo;
+  return { ...combo, workers: combo.workers.filter((entry) => entry.name !== name), bench: [helper, ...(combo.bench ?? [])] };
+}
+
+/** A team as it is saved for other conversations: its helpers, without the bench or the mode of this one. */
+export function savedCombo(combo: Combo): Combo {
+  const { bench: _bench, auto: _auto, ...rest } = combo;
+  return rest;
+}
+
+/** The best helper for each kind of work among the sources, best of every kind first. */
+export function pickHelpers({ catalogs, sources, quotas, lead }: AutoContext, unmeasuredLocal = false): WorkerSlot[] {
   /** 0 to 1: how much of the plan a model on this source still has; 1 when nobody has said. */
   const room = (source: AutoSource, model: ProviderModel): number => {
     const quota = source.active ? quotas[source.provider] : otherAccountQuotas.get(source.key);
@@ -77,7 +156,9 @@ export function buildAutoTeam({ catalogs, sources, quotas, lead }: { catalogs: C
       return groupEffortVariants(offered).flatMap((group): Pick[] => {
         const profile = profileFor(group.model)?.profile;
         const rank = modelRank(profile, "best", job === "ui" ? "artist" : job);
-        if (rank === null || profile?.kind === "old") return [];
+        // A team of this computer's models only takes the ones nobody measured too: they are all it has.
+        const known = rank ?? (unmeasuredLocal && source.provider === "local" ? 0.3 : null);
+        if (known === null || profile?.kind === "old") return [];
         // A provider that lists one entry per effort: the lowest for quick work, else the highest but one.
         const variant = group.variants.length ? group.variants[job === "quick" ? 0 : Math.max(0, group.variants.length - 2)] : undefined;
         const model = variant?.model ?? group.model;
@@ -87,7 +168,7 @@ export function buildAutoTeam({ catalogs, sources, quotas, lead }: { catalogs: C
         if (left < 0.05) return [];
         // A review reads best from another provider than the lead's.
         const other = job === "reviewer" && source.provider !== lead.provider ? 1.1 : 1;
-        return [{ source, model, ...(effort ? { effort } : {}), score: rank * (0.5 + 0.5 * left) * other }];
+        return [{ source, model, ...(effort ? { effort } : {}), score: known * (0.5 + 0.5 * left) * other }];
       });
     });
 
@@ -153,5 +234,5 @@ export function buildAutoTeam({ catalogs, sources, quotas, lead }: { catalogs: C
   const image = sources.some((source) => source.provider === "local") ? catalogs.local?.find((model) => isLocalImageModel(model.id)) : undefined;
   if (image) workers.push({ name: uniqueName(`Local Artist · ${image.name}`, workers.map((entry) => entry.name)), provider: "local", model: image.id, capabilities: ["image"], note: LOCAL_ARTIST_NOTE });
 
-  return { workers, nativeSubagents: true };
+  return workers;
 }

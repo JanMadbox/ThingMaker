@@ -263,7 +263,7 @@ h2 {
 }
 
 /* Effort as a slider: left is the provider's default, right is the most effort. */
-.effort-slider {
+.team-effort {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -271,7 +271,7 @@ h2 {
   flex: 1 1 150px;
 }
 
-.effort-slider input[type="range"] {
+.team-effort input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
   flex: 1;
@@ -282,7 +282,7 @@ h2 {
   cursor: pointer;
 }
 
-.effort-slider input[type="range"]::-webkit-slider-thumb {
+.team-effort input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 16px;
   height: 16px;
@@ -291,7 +291,7 @@ h2 {
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
 }
 
-.effort-slider-value {
+.team-effort-value {
   min-width: 52px;
   font-size: 12px;
   font-weight: 600;
@@ -434,11 +434,11 @@ h2 {
   flex: none;
 }
 
-.effort-slider {
+.team-effort {
   gap: 8px;
 }
 
-.effort-slider-value {
+.team-effort-value {
   min-width: 48px;
   font-size: 11.5px;
 }
@@ -1063,4 +1063,399 @@ h2 {
 .home-start-bar {
   flex-wrap: wrap;
   row-gap: 6px;
+}
+
+/* ---------- Team panel: who works in this conversation, beside it ---------- */
+
+.session-panel.session-team-open {
+  position: relative;
+  padding-right: 336px;
+}
+
+.team-panel-toggle {
+  align-self: center;
+  margin: 0 6px 4px 0;
+  gap: 5px;
+}
+
+.team-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 336px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  z-index: 3;
+}
+
+.team-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.team-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.team-panel-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.team-panel-mode-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.team-panel-mode-on {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.team-panel-hint {
+  margin: 4px 2px 0;
+  line-height: 1.4;
+}
+
+.team-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.team-panel-title {
+  margin: 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.team-panel-title .muted {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  margin-left: 4px;
+}
+
+.team-panel-lead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.team-panel-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.team-panel-text .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-panel-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-panel-working {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.team-panel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The helpers hang off the lead: a line down from it, a tick to each. */
+.team-panel-tree {
+  margin-left: 13px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.team-panel-helper {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.team-panel-benched {
+  background: none;
+  border-style: dashed;
+}
+
+.team-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.team-panel-who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 4px 7px 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.team-panel-who > svg:last-child {
+  color: var(--muted);
+  flex: none;
+}
+
+.team-panel-move {
+  flex: none;
+}
+
+.team-panel-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 10px 10px;
+}
+
+.team-panel-note {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.team-panel-field {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.team-panel-empty {
+  margin: 0 2px;
+}
+
+.team-panel-select {
+  width: 100%;
+}
+
+.team-panel-filters {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+}
+
+.source-filter-local {
+  border-top: 1px solid var(--border);
+  margin-top: 3px;
+}
+
+.team-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.team-panel-save {
+  display: flex;
+  gap: 6px;
+}
+
+.team-panel-save .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-panel-saved {
+  margin: 0 2px;
+  color: var(--ok);
+}
+
+@media (max-width: 900px) {
+  .session-panel.session-team-open {
+    padding-right: 0;
+  }
+
+  .team-panel {
+    width: min(336px, 100%);
+    box-shadow: -12px 0 32px rgb(0 0 0 / 35%);
+  }
+}
+
+/* ---------- Team panel, as the app's right-hand sidebar ----------
+   Same ground as the left sidebar, borderless tiles like the usage tiles,
+   pill controls: it reads as part of the window, not a sheet over it. */
+
+.team-panel {
+  background: var(--sidebar);
+  border-left-color: color-mix(in oklab, var(--c) 14%, var(--border));
+  z-index: 1;
+}
+
+.team-panel-head {
+  padding: 14px 10px 4px 18px;
+  border-bottom: 0;
+  font-size: 13px;
+}
+
+.team-panel-body {
+  padding: 8px 12px 18px;
+  gap: 4px;
+}
+
+.team-panel-mode {
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.team-panel-mode-item {
+  border-radius: 999px;
+}
+
+.team-panel-hint {
+  margin: 6px 6px 0;
+}
+
+.team-panel-section {
+  margin-top: 16px;
+  gap: 8px;
+}
+
+.team-panel-title {
+  margin: 0 6px;
+  color: var(--muted);
+}
+
+.team-panel-lead,
+.team-panel-helper {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.team-panel-lead {
+  padding: 10px 12px;
+}
+
+/* Who could join: plain rows, like the sidebar's lists; a tile only on hover or when open. */
+.team-panel-benched {
+  background: none;
+}
+
+.team-panel-benched:hover,
+.team-panel-benched.team-panel-helper-open {
+  background: var(--panel);
+}
+
+.team-panel-benched .team-panel-move {
+  opacity: 0.55;
+}
+
+.team-panel-benched:hover .team-panel-move,
+.team-panel-move:focus-visible {
+  opacity: 1;
+}
+
+.team-panel-list {
+  gap: 2px;
+}
+
+.team-panel-tree {
+  gap: 6px;
+  border-left-color: color-mix(in oklab, var(--c) 30%, var(--border));
+}
+
+.team-panel-who {
+  padding: 8px 4px 8px 10px;
+  border-radius: var(--radius);
+}
+
+.team-panel-empty {
+  margin: 0 6px;
+}
+
+.team-panel-filters {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 4px;
+}
+
+.team-panel-filters .context-item {
+  border-radius: 12px;
+}
+
+.team-panel .select,
+.team-panel .input {
+  border-radius: 999px;
+}
+
+.team-panel-actions .button {
+  border-radius: 999px;
+}
+
+/* The toggle in the tab bar looks like its neighbours, lit when the panel is open. */
+.team-panel-toggle.chip-active {
+  background: var(--accent-soft);
+  color: var(--text);
 }
