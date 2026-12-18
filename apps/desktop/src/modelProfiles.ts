@@ -225,3 +225,46 @@ export function usageLeft(provider: string, model: { id: string; name: string } 
   }
   return tightest;
 }
+
+/** How the model list is ordered. */
+export type ModelSort = "best" | "smart" | "fast" | "cheap";
+
+/**
+ * How well a model suits a sort, 0 to 1; null when what the sort needs was
+ * not measured, which lists it last. "best" weighs the scores by what the
+ * helper does (`role`: coder, artist, reviewer, researcher, quick; none for a lead).
+ */
+export function modelRank(profile: ModelProfile | undefined, sort: ModelSort, role: string | null): number | null {
+  if (!profile) return null;
+  const fills = Object.fromEntries(scoreRows(profile).rows.map((row) => [row.key, row.fill])) as Partial<Record<ScoreRow["key"], number>>;
+  const mix = (weights: Partial<Record<ScoreRow["key"], number>>) => {
+    let sum = 0;
+    let total = 0;
+    for (const [key, weight] of Object.entries(weights) as [ScoreRow["key"], number][]) {
+      const fill = fills[key];
+      if (fill === undefined) continue;
+      sum += fill * weight;
+      total += weight;
+    }
+    // A model missing most of what counts is not ranked on the little it has.
+    const all = Object.values(weights).reduce((a, b) => a + (b ?? 0), 0);
+    return total >= all / 2 ? sum / total : null;
+  };
+  if (sort === "smart") return fills.intelligence ?? null;
+  if (sort === "fast") return fills.speed ?? null;
+  if (sort === "cheap") return fills.cost ?? null;
+  switch (role) {
+    case "coder":
+      return mix({ coding: 0.6, intelligence: 0.4 });
+    case "artist":
+      return mix({ art: 1 });
+    case "reviewer":
+      return mix({ intelligence: 0.7, coding: 0.3 });
+    case "researcher":
+      return mix({ intelligence: 0.7, speed: 0.3 });
+    case "quick":
+      return mix({ speed: 0.5, cost: 0.5 });
+    default:
+      return mix({ intelligence: 0.6, coding: 0.4 });
+  }
+}

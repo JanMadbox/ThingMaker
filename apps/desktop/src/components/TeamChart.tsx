@@ -18,8 +18,8 @@ import { IconAgents, IconBolt, IconCode, IconDoc, IconExport, IconEyeCheck, Icon
 import { CatalogExport } from "./CatalogExport";
 import { IS_REMOTE } from "../remote/mode";
 import { FEATURES } from "../features";
-import { AccountSelect, ModelScores, ScoresSource, accountChip, useAccounts, ArtScore, UsageLeftMeter } from "./ModelProfile";
-import { effortInId, groupEffortVariants, type EffortGroup } from "../modelProfiles";
+import { AccountSelect, ModelScores, ScoresSource, accountChip, useAccounts, ArtScore, UsageLeftMeter, ModelDetails } from "./ModelProfile";
+import { artFor, effortInId, groupEffortVariants, modelRank, profileFor, type EffortGroup, type ModelSort } from "../modelProfiles";
 import { t } from "../i18n";
 
 export function roleLabel(role: RoleId | null): string {
@@ -213,6 +213,31 @@ function ModelPicker({
   // Another member or another role is another set of defaults.
   const scope = `${picking.kind}:${picking.kind === "worker" ? picking.index : ""}:${picking.kind === "add" ? role : ""}`;
   useEffect(() => setChoices({}), [scope]);
+  // One list for every provider, in the order asked for: models that suit the
+  // job first, then those nobody measured, then the ones that cannot be used now.
+  const [sort, setSort] = useState<ModelSort>("best");
+  const ranked = providers
+    .flatMap((provider) => {
+      // A local lead only hires local helpers, so its work stays on this computer.
+      const privateLead = picking.kind !== "lead" && lead === "local" && provider !== "local";
+      const ready = usable.includes(provider) && !privateLead;
+      // Leads and helpers run as agents; a local model that only chats is
+      // not offered. A local image model may be a helper, never the lead,
+      // and it needs no Ollama: it is ready whenever it is installed.
+      const catalog = (catalogs[provider] ?? []).filter((model) => provider !== "local" || model.id.startsWith("@agent/") || (picking.kind !== "lead" && isLocalImageModel(model.id)));
+      // A model the provider lists once per effort (Gemini) is one row with an effort slider.
+      const options: Array<EffortGroup<ProviderModel> | undefined> = catalog.length > 0 ? groupEffortVariants(catalog) : provider === "local" ? [] : [undefined];
+      return options.map((option) => {
+        const image = isLocalImageModel(option?.model.id);
+        // An image model is only ever the best at pictures.
+        const art = image ? artFor(option?.model) : null;
+        const rank = image ? (sort === "best" && role === "artist" && picking.kind === "add" ? (art?.fill ?? null) : null) : modelRank(profileFor(option?.variants[0]?.model ?? option?.model)?.profile, sort, picking.kind === "add" ? role : null);
+        return { provider, option, ready: ready || image, privateLead, rank };
+      });
+    })
+    .map((item, index) => ({ ...item, index }))
+    .sort((a, b) => Number(b.ready) - Number(a.ready) || Number(b.rank !== null) - Number(a.rank !== null) || (b.rank ?? 0) - (a.rank ?? 0) || a.index - b.index);
+  const firstUsable = ranked.findIndex((item) => item.ready && item.rank !== null);
   return (
     <section aria-label={title} className="chart-picker">
       <header className="row wrap">
@@ -236,96 +261,99 @@ function ModelPicker({
           ))}
         </div>
       )}
-      <div className="chart-picker-grid">
-        {providers.map((provider) => {
-          // A local lead only hires local helpers, so its work stays on this computer.
-          const privateLead = picking.kind !== "lead" && lead === "local" && provider !== "local";
-          const ready = usable.includes(provider) && !privateLead;
-          // Leads and helpers run as agents; a local model that only chats is
-          // not offered. A local image model may be a helper, never the lead,
-          // and it needs no Ollama: it is ready whenever it is installed.
-          const catalog = (catalogs[provider] ?? []).filter((model) => provider !== "local" || model.id.startsWith("@agent/") || (picking.kind !== "lead" && isLocalImageModel(model.id)));
-          // A model the provider lists once per effort (Gemini) is one row with an effort slider.
-          const options: Array<EffortGroup<ProviderModel> | undefined> = catalog.length > 0 ? groupEffortVariants(catalog) : provider === "local" ? [] : [undefined];
-          const images = provider === "local" && catalog.some((model) => isLocalImageModel(model.id));
+      <div aria-label={t("Order")} className="model-sort" role="group">
+        {(
+          [
+            ["best", picking.kind === "add" && role ? t("Best for a {role}", { role: roleLabel(role).toLowerCase() }) : t("Best for this")],
+            ["smart", t("Smartest")],
+            ["fast", t("Fastest")],
+            ["cheap", t("Cheapest")],
+          ] as [ModelSort, string][]
+        ).map(([id, label]) => (
+          <button aria-pressed={sort === id} className={sort === id ? "on" : ""} key={id} onClick={() => setSort(id)} type="button">
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="model-cards">
+        {ranked.map(({ provider, option, ready, privateLead, rank }, place) => {
+          const variants = option?.variants ?? [];
+          const folded = variants.length > 0;
+          const shownModel = option?.model;
+          const efforts = folded ? variants.map((variant) => variant.effort) : (shownModel?.efforts ?? []);
+          const currentVariant = current?.provider === provider ? variants.find((variant) => variant.model.id === current.model) : undefined;
+          const isCurrent = current?.provider === provider && (folded ? !!currentVariant : (current.model ?? undefined) === shownModel?.id);
+          const image = isLocalImageModel(shownModel?.id);
+          const on = image || ready;
+          // The first usable model of the order is the pick.
+          const isSuggested = !isCurrent && on && rank !== null && place === firstUsable;
+          const key = `${provider}:${shownModel?.id ?? ""}`;
+          const touched = choices[key];
+          // A row starts on what the member has now (its effort when this model
+          // offers it, its account on the same provider), else the role's effort.
+          const kept = folded ? currentVariant?.effort : current?.effort && efforts.includes(current.effort) ? current.effort : undefined;
+          const sliderModel = shownModel && folded ? { ...shownModel, efforts } : shownModel;
+          const wanted = touched && "effort" in touched ? touched.effort : (kept ?? roleEffort(picking.kind === "lead" ? null : role, sliderModel));
+          // A folded model always runs at one of its listed efforts.
+          const effort = folded ? (wanted && efforts.includes(wanted) ? wanted : efforts.includes("high") ? "high" : efforts[0]) : wanted;
+          // What joins the team: the catalog entry for that effort, or the model with the effort beside it.
+          const model = folded ? variants.find((variant) => variant.effort === effort)?.model : shownModel;
+          const account = touched && "account" in touched ? touched.account : current?.provider === provider ? current.account : undefined;
+          const choose = () => on && onPick(provider, model, { effort: folded ? undefined : effort, account });
+          const set = (next: PickChoice) => setChoices((before) => ({ ...before, [key]: { effort, account, ...next } }));
+          const why = privateLead ? t("not with a local lead") : !on ? (provider === "local" ? t("Ollama is not running") : t("not signed in")) : null;
           return (
-            <div className="chart-picker-col" key={provider}>
-              <div className="chart-picker-provider">
+            <div className={`model-card ${isCurrent ? "current" : ""} ${isSuggested ? "suggested" : ""} ${on ? "" : "off"}`} key={key}>
+              <button aria-disabled={!on} className={`chart-pick model-card-main ${isCurrent ? "current" : ""} ${on ? "" : "off"}`} onClick={choose} title={model?.description} type="button">
                 <ProviderLogo provider={provider} size={18} />
-                {PROVIDER_LABELS[provider]}
-                {privateLead ? <span className="chip small">{t("not with a local lead")}</span> : !ready && <span className="chip small chip-warn">{provider === "local" ? t("Ollama is not running") : t("not signed in")}</span>}
-                {provider === "local" && (ready || images) && <span className="chip small chip-private">{t("free")}</span>}
-              </div>
-              <div className="model-cards">
-                {options.map((option) => {
-                  const variants = option?.variants ?? [];
-                  const folded = variants.length > 0;
-                  const shownModel = option?.model;
-                  const efforts = folded ? variants.map((variant) => variant.effort) : (shownModel?.efforts ?? []);
-                  const currentVariant = current?.provider === provider ? variants.find((variant) => variant.model.id === current.model) : undefined;
-                  const isCurrent = current?.provider === provider && (folded ? !!currentVariant : (current.model ?? undefined) === shownModel?.id);
-                  const isSuggested = !isCurrent && suggested?.provider === provider && (folded ? variants.some((variant) => variant.model.id === suggested.model?.id) : suggested.model?.id === shownModel?.id);
-                  const image = isLocalImageModel(shownModel?.id);
-                  const on = image || ready;
-                  const key = `${provider}:${shownModel?.id ?? ""}`;
-                  const touched = choices[key];
-                  // A row starts on what the member has now (its effort when this model
-                  // offers it, its account on the same provider), else the role's effort.
-                  const kept = folded ? currentVariant?.effort : current?.effort && efforts.includes(current.effort) ? current.effort : undefined;
-                  const sliderModel = shownModel && folded ? { ...shownModel, efforts } : shownModel;
-                  const wanted = touched && "effort" in touched ? touched.effort : (kept ?? roleEffort(picking.kind === "lead" ? null : role, sliderModel));
-                  // A folded model always runs at one of its listed efforts.
-                  const effort = folded ? (wanted && efforts.includes(wanted) ? wanted : efforts.includes("high") ? "high" : efforts[0]) : wanted;
-                  // What joins the team: the catalog entry for that effort, or the model with the effort beside it.
-                  const model = folded ? variants.find((variant) => variant.effort === effort)?.model : shownModel;
-                  const account = touched && "account" in touched ? touched.account : current?.provider === provider ? current.account : undefined;
-                  const choose = () => on && onPick(provider, model, { effort: folded ? undefined : effort, account });
-                  const set = (next: PickChoice) => setChoices((before) => ({ ...before, [key]: { effort, account, ...next } }));
-                  return (
-                    <div className={`model-card ${isCurrent ? "current" : ""} ${isSuggested ? "suggested" : ""} ${on ? "" : "off"}`} key={shownModel?.id ?? "default"}>
-                      <button aria-disabled={!on} className={`chart-pick model-card-main ${isCurrent ? "current" : ""} ${on ? "" : "off"}`} onClick={choose} title={model?.description} type="button">
-                        <span className="chart-pick-name">
-                          {shownModel?.name ?? t("Account default")}
-                          {isCurrent && <span className="chart-badge current">{t("current")}</span>}
-                          {isSuggested && <span className="chart-badge suggested">{t("suggested")}</span>}
-                          {model?.needsCredits && <span className="chart-badge credits">{t("credits")}</span>}
-                        </span>
-                        {image ? (
-                          <>
-                            <span className="small muted">{[localKindLabel("image"), localFacts(model?.description)].filter(Boolean).join(" · ")}</span>
-                            <ArtScore model={model} />
-                          </>
-                        ) : model ? (
-                          <ModelScores effort={effort ?? effortInId(model.id)} model={model} />
-                        ) : (
-                          <span className="small muted">{t("the account's choice")}</span>
-                        )}
-                      </button>
-                      {!image && <UsageLeftMeter model={model} provider={provider} />}
-                      {on && !image && (
-                        <div className="model-card-controls">
-                          {efforts.length > 0 && (
-                            <div className="field model-card-field">
-                              <EffortSwitch model={sliderModel} noDefault={folded} onChange={(next) => set({ effort: next })} value={effort} />
-                            </div>
-                          )}
-                          <AccountSelect label={t("Account for {model}", { model: shownModel?.name ?? PROVIDER_LABELS[provider] })} onChange={(next) => set({ account: next })} provider={provider} value={account} />
-                          <button className={`button button-small ${isSuggested ? "button-primary" : ""}`} onClick={choose} type="button">
-                            {picking.kind === "add" && <IconPlus size={12} />} {action}
-                          </button>
-                        </div>
-                      )}
+                <span className="chart-pick-name">
+                  {shownModel?.name ?? t("{provider} default", { provider: PROVIDER_LABELS[provider] })}
+                  {isCurrent && <span className="chart-badge current">{t("current")}</span>}
+                  {isSuggested && <span className="chart-badge suggested">{t("suggested")}</span>}
+                  {model?.needsCredits && <span className="chart-badge credits">{t("credits")}</span>}
+                  {why && <span className="chart-badge">{why}</span>}
+                  {provider === "local" && on && <span className="chart-badge free">{t("free")}</span>}
+                </span>
+                <span aria-hidden="true" className="model-rank">
+                  {rank !== null && <i style={{ width: `${Math.round(rank * 100)}%` }} />}
+                </span>
+              </button>
+              {!image && <UsageLeftMeter model={model} provider={provider} />}
+              {on && !image && (
+                <div className="model-card-controls">
+                  {efforts.length > 0 && (
+                    <div className="field model-card-field">
+                      <EffortSwitch model={sliderModel} noDefault={folded} onChange={(next) => set({ effort: next })} value={effort} />
                     </div>
-                  );
-                })}
-              </div>
-              {provider === "local" && options.length === 0 && ready && (
-                <span className="small muted">{picking.kind === "lead" ? t("No installed model can use tools. Get one in Providers.") : t("No installed model can use tools or make pictures. Get one in Providers.")}</span>
+                  )}
+                  <AccountSelect label={t("Account for {model}", { model: shownModel?.name ?? PROVIDER_LABELS[provider] })} onChange={(next) => set({ account: next })} provider={provider} value={account} />
+                  <button className={`button button-small ${isSuggested ? "button-primary" : ""}`} onClick={choose} type="button">
+                    {picking.kind === "add" && <IconPlus size={12} />} {action}
+                  </button>
+                </div>
               )}
+              {/* Everything about the model, over the list while the pointer is on its row. */}
+              <div className="model-details" role="tooltip">
+                <strong>{shownModel?.name ?? PROVIDER_LABELS[provider]}</strong>
+                {image ? (
+                  <>
+                    <span className="small muted">{[localKindLabel("image"), localFacts(model?.description)].filter(Boolean).join(" · ")}</span>
+                    <ArtScore model={model} />
+                  </>
+                ) : model ? (
+                  <>
+                    <ModelScores effort={effort ?? effortInId(model.id)} model={model} />
+                    <ModelDetails effort={effort ?? effortInId(model.id)} model={model} />
+                  </>
+                ) : (
+                  <span className="small muted">{t("the account's choice")}</span>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
+      {ranked.length === 0 && <span className="small muted">{t("No model to pick yet. Sign in to a provider in Providers.")}</span>}
       <ScoresSource />
     </section>
   );

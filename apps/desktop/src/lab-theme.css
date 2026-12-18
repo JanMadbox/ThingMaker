@@ -784,3 +784,153 @@ h2 {
 .usage-account-note.warn {
   color: var(--warn);
 }
+
+/* ---------- Teams: one clean ranked list ----------
+   A row is a logo, a name and one bar for how well the model suits the
+   order chosen. Effort and account wait until the pointer is on the row;
+   everything else about the model is in the card that opens over it. */
+
+.model-sort {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.model-sort button {
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  padding: 5px 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.model-sort button.on {
+  background: var(--c);
+  color: #fff;
+}
+
+.model-card {
+  position: relative;
+  background: transparent;
+  min-height: 40px;
+  gap: 14px;
+}
+
+.model-card:hover,
+.model-card:focus-within {
+  background: var(--panel);
+}
+
+.model-card.suggested {
+  box-shadow: none;
+  background: var(--panel);
+}
+
+.model-card .model-card-main {
+  flex: 1 1 auto;
+  gap: 10px;
+  padding: 5px 0 5px 12px;
+}
+
+.model-card .chart-pick-name {
+  width: auto;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-rank {
+  flex: none;
+  width: 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+
+.model-rank i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.model-card-controls {
+  flex: 0 0 auto;
+}
+
+.model-card-controls .model-card-field,
+.model-card-controls .model-account {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.model-card:hover .model-card-field,
+.model-card:hover .model-account,
+.model-card:focus-within .model-card-field,
+.model-card:focus-within .model-account {
+  opacity: 1;
+}
+
+.model-card-field {
+  flex: 0 0 170px;
+}
+
+.model-usage.empty {
+  display: none;
+}
+
+.model-details {
+  display: none;
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 12px;
+  width: min(420px, 90%);
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--panel-2);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+
+.model-card:hover .model-details {
+  display: grid;
+}
+
+.model-details .model-profile {
+  flex-direction: row;
+  align-items: center;
+}
+
+.model-details .model-kind,
+.model-details .model-unrated {
+  display: inline-flex;
+}
+
+.model-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.model-fact {
+  display: grid;
+}
+
+.model-fact b {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 2100px) {
+  .model-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

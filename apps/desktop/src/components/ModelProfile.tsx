@@ -105,6 +105,30 @@ function Ring({ fill, children }: { fill: number; children: ReactNode }) {
   );
 }
 
+/** A model's full details in words and numbers, for the card that opens over its row. */
+export function ModelDetails({ model, effort }: { model: ProviderModel | undefined; effort?: string | undefined }) {
+  const found = profileFor(model);
+  if (!found) return <span className="small muted">{t("No independent scores yet")}</span>;
+  const { profile, exact } = found;
+  const { rows, atEffort } = scoreRows(profile, effort);
+  return (
+    <>
+      <span className="small model-best">{profile.bestAt}</span>
+      <span className="model-facts">
+        {rows.map((row) => (
+          <span className="model-fact" key={row.key}>
+            <span className="small muted">{scoreLabel(row.key)}</span>
+            <b>{row.value}</b>
+          </span>
+        ))}
+      </span>
+      {(atEffort || !exact) && (
+        <span className="small muted">{[atEffort ? t("Smarts at {effort} effort.", { effort: atEffort }) : null, exact ? null : t("Scores are {rated}'s: this version was not measured.", { rated: profile.rated })].filter(Boolean).join(" ")}</span>
+      )}
+    </>
+  );
+}
+
 /** An image model's box: one gauge for how good its pictures are. */
 export function ArtScore({ model }: { model: ProviderModel | undefined }) {
   const art = artFor(model);

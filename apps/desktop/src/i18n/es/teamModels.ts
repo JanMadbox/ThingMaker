@@ -56,4 +56,12 @@ export const teamModels: Record<string, string> = {
   "Usage left": "Uso restante",
   "The average of what each account has left before its tightest limit. 100 is everything, 0 is nothing.": "La media de lo que le queda a cada cuenta antes de su límite más ajustado. 100 es todo, 0 es nada.",
   "Others": "Otros",
+  "Order": "Orden",
+  "Best for a {role}": "Mejor para {role}",
+  "Best for this": "Mejor para esto",
+  "Smartest": "Más listo",
+  "Fastest": "Más rápido",
+  "Cheapest": "Más barato",
+  "{provider} default": "Predeterminado de {provider}",
+  "No model to pick yet. Sign in to a provider in Providers.": "Aún no hay modelos. Inicia sesión en un proveedor en Proveedores.",
 };

@@ -308,11 +308,11 @@ describe("a team with a Local Artist", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: /Add a helper/ }));
     const picker = screen.getByRole("region", { name: "Add a helper" });
-    const column = within(picker).getByText("Local Models").closest(".chart-picker-col") as HTMLElement;
+    const column = picker.querySelector(".model-cards") as HTMLElement;
     expect(within(column).getByRole("button", { name: /qwen3:8b/ }).getAttribute("aria-disabled")).toBe("true");
     const flux = within(column).getByRole("button", { name: /FLUX.2 \[klein\] 4B/ });
     expect(flux.getAttribute("aria-disabled")).toBe("false");
-    expect(flux.textContent).toContain("Image · 4.6 GB · Apache 2.0");
+    expect(flux.closest(".model-card")?.textContent).toContain("Image · 4.6 GB · Apache 2.0");
     fireEvent.click(flux);
     expect(combo.workers[0]).toMatchObject({ name: "Local Artist", provider: "local", model: "@image/flux2-klein-4b", capabilities: ["image"], note: LOCAL_ARTIST_NOTE });
     cleanup();

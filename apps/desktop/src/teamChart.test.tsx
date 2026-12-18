@@ -185,10 +185,22 @@ describe("the team chart", () => {
   it("shows every model as a box from the start, with what it is best at and its scores", () => {
     draw();
     const picker = screen.getByRole("region", { name: "Add a helper" });
-    const opus = within(picker).getByRole("button", { name: /Opus 5.5/ });
+    const opus = within(picker).getByRole("button", { name: /Opus 5.5/ }).closest(".model-card") as HTMLElement;
     expect(within(opus).getByText("All-rounder")).toBeTruthy();
     expect(within(opus).getByRole("img", { name: /^Smart:/ })).toBeTruthy();
     expect(within(picker).getByText(/Measured by Artificial Analysis/)).toBeTruthy();
+  });
+
+  it("orders every provider's models in one list by what is asked for", () => {
+    draw();
+    const picker = screen.getByRole("region", { name: "Add a helper" });
+    const names = () => [...picker.querySelectorAll(".model-card .chart-pick-name")].map((node) => node.textContent?.replace(/suggested|current|credits/g, "").trim());
+    // A coder: terminal-task score first, so Sonnet leads Opus.
+    expect(names().indexOf("Sonnet 5.5")).toBeLessThan(names().indexOf("Opus 5.5"));
+    fireEvent.click(within(picker).getByRole("button", { name: "Smartest" }));
+    expect(names().indexOf("Opus 5.5")).toBeLessThan(names().indexOf("Sonnet 5.5"));
+    fireEvent.click(within(picker).getByRole("button", { name: "Fastest" }));
+    expect(names()[0]).toBe("Haiku 5.5");
   });
 
   it("adds a helper on the effort set on its box, and keeps the boxes for the next one", () => {
