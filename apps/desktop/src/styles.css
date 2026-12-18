@@ -13127,3 +13127,69 @@ html.crew-widget-window .crew-widget:has(.crew-pill-turn) { border-color: rgba(1
   opacity: 1;
   font-weight: 600;
 }
+
+/* Model meters: two rings (smarts, coding), bolts (speed), dollar signs (cost). */
+.model-meters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  align-items: end;
+}
+.model-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.model-meter-graphic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  gap: 1px;
+}
+.model-meter-graphic > span {
+  display: inline-flex;
+  opacity: 0.2;
+}
+.model-meter-graphic > span.on {
+  opacity: 1;
+}
+.model-meter-speed .on {
+  color: #e0a100;
+}
+.model-dollar {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+.model-dollar.on {
+  color: #2e9e5b;
+}
+.model-ring-track {
+  stroke: color-mix(in srgb, currentColor 12%, transparent);
+}
+.model-ring-fill {
+  stroke: color-mix(in srgb, currentColor 45%, transparent);
+}
+.model-meter.top .model-ring-fill {
+  stroke: var(--accent);
+}
+.model-ring text {
+  fill: currentColor;
+  font-size: 11px;
+  font-weight: 600;
+}
+.model-meter-label {
+  font-size: 10.5px;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+.model-meter.top .model-meter-label {
+  opacity: 1;
+  font-weight: 600;
+}
+.model-profile.compact .model-meter-label {
+  display: none;
+}

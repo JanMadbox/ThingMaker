@@ -58,7 +58,7 @@ function scoreLabel(key: ScoreRow["key"]): string {
     case "speed":
       return t("Fast");
     case "cost":
-      return t("Cheap");
+      return t("Cost");
   }
 }
 
@@ -71,8 +71,31 @@ function scoreHint(key: ScoreRow["key"]): string {
     case "speed":
       return t("Output speed, tokens per second");
     case "cost":
-      return t("Dollars per benchmark task at its highest effort (API prices). A fuller bar is cheaper.");
+      return t("Dollars per benchmark task at its highest effort (API prices). One $ is cheap, three is expensive.");
   }
+}
+
+/** Dollars per benchmark task as one to three dollar signs: 1 cheap, 3 expensive. */
+export function costLevel(cost: number): 1 | 2 | 3 {
+  return cost <= 2 ? 1 : cost <= 8 ? 2 : 3;
+}
+
+/** Output tokens per second as one to three bolts. */
+export function speedLevel(speed: number): 1 | 2 | 3 {
+  return speed < 70 ? 1 : speed < 130 ? 2 : 3;
+}
+
+/** A round gauge with the score in the middle. */
+function Ring({ fill, text }: { fill: number; text: string }) {
+  const r = 15;
+  const around = 2 * Math.PI * r;
+  return (
+    <svg className="model-ring" height="38" viewBox="0 0 38 38" width="38">
+      <circle className="model-ring-track" cx="19" cy="19" fill="none" r={r} strokeWidth="4" />
+      <circle className="model-ring-fill" cx="19" cy="19" fill="none" r={r} strokeDasharray={`${around * fill} ${around}`} strokeLinecap="round" strokeWidth="4" transform="rotate(-90 19 19)" />
+      <text dominantBaseline="central" textAnchor="middle" x="19" y="19">{text}</text>
+    </svg>
+  );
 }
 
 /** A score this close to the best of every model counts as standing out. */
@@ -96,13 +119,27 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
         <KindIcon kind={profile.kind} />
         {kindLabel(profile.kind)}
       </span>
-      <span className="model-bars">
+      <span className="model-meters">
         {rows.map((row) => (
-          <span aria-label={`${scoreLabel(row.key)}: ${row.value}`} className={`model-bar ${row.fill >= STANDS_OUT ? "top" : ""}`} key={row.key} role="img" title={`${row.value} · ${scoreHint(row.key)}`}>
-            <span aria-hidden="true" className="model-bar-track">
-              <i style={{ height: `${Math.round(row.fill * 100)}%` }} />
+          <span aria-label={`${scoreLabel(row.key)}: ${row.value}`} className={`model-meter model-meter-${row.key} ${row.fill >= STANDS_OUT ? "top" : ""}`} key={row.key} role="img" title={`${row.value} · ${scoreHint(row.key)}`}>
+            <span aria-hidden="true" className="model-meter-graphic">
+              {row.key === "intelligence" || row.key === "coding" ? (
+                <Ring fill={row.fill} text={row.value.replace("%", "")} />
+              ) : row.key === "speed" ? (
+                [1, 2, 3].map((step) => (
+                  <span className={step <= speedLevel(profile.speed) ? "on" : ""} key={step}>
+                    <IconBolt size={15} />
+                  </span>
+                ))
+              ) : (
+                [1, 2, 3].map((step) => (
+                  <span className={`model-dollar ${step <= costLevel(profile.cost) ? "on" : ""}`} key={step}>
+                    $
+                  </span>
+                ))
+              )}
             </span>
-            <span aria-hidden="true" className="model-bar-label">{scoreLabel(row.key)}</span>
+            <span aria-hidden="true" className="model-meter-label">{scoreLabel(row.key)}</span>
           </span>
         ))}
       </span>
@@ -114,7 +151,7 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
 export function ScoresSource() {
   return (
     <p className="small muted model-source">
-      {t("Taller bar = better. A lit bar is among the best of all models. Hover a bar for the number. Measured by {source}, {date}.", { source: PROFILE_SOURCE.name, date: PROFILE_SOURCE.read })}{" "}
+      {t("Rings: smarts and coding score. Bolts: speed. $: cost, one is cheap and three is expensive. Lit means among the best of all models. Measured by {source}, {date}.", { source: PROFILE_SOURCE.name, date: PROFILE_SOURCE.read })}{" "}
       <button className="link small" onClick={() => void api.openExternal(PROFILE_SOURCE.url).catch(() => undefined)} type="button">
         <IconExternal size={11} /> {t("See the source")}
       </button>
