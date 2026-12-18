@@ -52,13 +52,13 @@ function kindLabel(kind: ProfileKind): string {
 function scoreLabel(key: ScoreRow["key"]): string {
   switch (key) {
     case "intelligence":
-      return t("Smarts");
+      return t("Smart");
     case "coding":
-      return t("Coding");
+      return t("Code");
     case "speed":
-      return t("Speed");
+      return t("Fast");
     case "cost":
-      return t("Low cost");
+      return t("Cheap");
   }
 }
 
@@ -75,38 +75,37 @@ function scoreHint(key: ScoreRow["key"]): string {
   }
 }
 
+/** A score this close to the best of every model counts as standing out. */
+const STANDS_OUT = 0.88;
+
 /**
- * What a model is best at and its scores. `effort` moves the Smarts score to
- * that effort where it was measured. Nothing when nobody measured the model.
+ * A model at a glance: what it stands out at, and four bars (smarts, coding,
+ * speed, low cost) in the same place on every box so models compare by eye.
+ * A bar near the best of all models is lit. The numbers sit in the tooltips.
+ * `effort` moves the Smarts bar to that effort where it was measured.
  */
 export function ModelScores({ model, effort, compact = false }: { model: ProviderModel | undefined; effort?: string | undefined; compact?: boolean }) {
   const found = profileFor(model);
-  if (!found) return compact ? null : <span className="small muted model-unrated">{t("No independent scores for this model yet.")}</span>;
+  if (!found) return compact ? null : <span className="small muted model-unrated">{t("No independent scores yet")}</span>;
   const { profile, exact } = found;
   const { rows, atEffort } = scoreRows(profile, effort);
+  const note = [profile.bestAt, atEffort ? t("Smarts at {effort} effort.", { effort: atEffort }) : null, exact ? null : t("Scores are {rated}'s: this version was not measured.", { rated: profile.rated })].filter(Boolean).join(" ");
   return (
-    <span className={`model-profile ${compact ? "compact" : ""}`}>
+    <span className={`model-profile ${compact ? "compact" : ""}`} title={note}>
       <span className={`model-kind model-kind-${profile.kind}`}>
         <KindIcon kind={profile.kind} />
         {kindLabel(profile.kind)}
       </span>
-      {!compact && <span className="small model-best">{profile.bestAt}</span>}
-      <span className="model-scores">
+      <span className="model-bars">
         {rows.map((row) => (
-          <span className="model-score" key={row.key} title={scoreHint(row.key)}>
-            <span className="model-score-label">{scoreLabel(row.key)}</span>
-            <span aria-hidden="true" className="model-score-bar">
-              <i style={{ width: `${Math.round(row.fill * 100)}%` }} />
+          <span aria-label={`${scoreLabel(row.key)}: ${row.value}`} className={`model-bar ${row.fill >= STANDS_OUT ? "top" : ""}`} key={row.key} role="img" title={`${row.value} · ${scoreHint(row.key)}`}>
+            <span aria-hidden="true" className="model-bar-track">
+              <i style={{ height: `${Math.round(row.fill * 100)}%` }} />
             </span>
-            <span className="model-score-value">{row.value}</span>
+            <span aria-hidden="true" className="model-bar-label">{scoreLabel(row.key)}</span>
           </span>
         ))}
       </span>
-      {!compact && (atEffort || !exact) && (
-        <span className="small muted model-score-note">
-          {[atEffort ? t("Smarts at {effort} effort.", { effort: atEffort }) : null, exact ? null : t("Scores are {rated}'s: this version was not measured.", { rated: profile.rated })].filter(Boolean).join(" ")}
-        </span>
-      )}
     </span>
   );
 }
@@ -115,7 +114,7 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
 export function ScoresSource() {
   return (
     <p className="small muted model-source">
-      {t("Scores are independent measurements by {source}, read on {date}; not the providers' own claims. Coding and cost are at each model's highest effort.", { source: PROFILE_SOURCE.name, date: PROFILE_SOURCE.read })}{" "}
+      {t("Taller bar = better. A lit bar is among the best of all models. Hover a bar for the number. Measured by {source}, {date}.", { source: PROFILE_SOURCE.name, date: PROFILE_SOURCE.read })}{" "}
       <button className="link small" onClick={() => void api.openExternal(PROFILE_SOURCE.url).catch(() => undefined)} type="button">
         <IconExternal size={11} /> {t("See the source")}
       </button>

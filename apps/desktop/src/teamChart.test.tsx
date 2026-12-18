@@ -187,8 +187,8 @@ describe("the team chart", () => {
     const picker = screen.getByRole("region", { name: "Add a helper" });
     const opus = within(picker).getByRole("button", { name: /Opus 5.5/ });
     expect(within(opus).getByText("All-rounder")).toBeTruthy();
-    expect(within(opus).getByText("Smarts")).toBeTruthy();
-    expect(within(picker).getByText(/independent measurements by Artificial Analysis/)).toBeTruthy();
+    expect(within(opus).getByText("Smart")).toBeTruthy();
+    expect(within(picker).getByText(/Measured by Artificial Analysis/)).toBeTruthy();
   });
 
   it("adds a helper on the effort set on its box, and keeps the boxes for the next one", () => {
