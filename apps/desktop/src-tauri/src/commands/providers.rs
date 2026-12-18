@@ -374,13 +374,14 @@ pub(super) fn can_probe_quota() -> bool {
 ///
 /// Reads each CLI’s own usage data without spending a model turn.
 #[tauri::command]
-pub async fn provider_quota(provider: Provider, state: State<'_, AppState>) -> CommandResult<Option<thingmaker_supervisor::agents::events::QuotaSnapshot>> {
+pub async fn provider_quota(provider: Provider, account: Option<String>, state: State<'_, AppState>) -> CommandResult<Option<thingmaker_supervisor::agents::events::QuotaSnapshot>> {
     if !can_probe_quota() {
         return Ok(None);
     }
     let resolved = state.resolve_provider(provider)?;
     let home = state.home.clone().unwrap_or_default();
-    let folder = state.try_account_folder(provider, None)?;
+    // `account` asks about one account without making it the active one.
+    let folder = state.try_account_folder(provider, account.as_deref())?;
     let snapshot = tauri::async_runtime::spawn_blocking(move || {
         // The worker can be scheduled after the window has lost focus.
         if !can_probe_quota() {

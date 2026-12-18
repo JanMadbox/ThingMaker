@@ -7,7 +7,7 @@ import { useStore, sessionTitle, basenameOf as basename, isWorkerIn, sessionCont
 import { api } from "../ipc";
 import { ProviderBadge } from "./ProviderMark";
 import { NavArrows } from "./TopBar";
-import { pairWindows, UsageMeter, type WindowPair } from "./UsageMeter";
+import { UsagePanel } from "./UsagePanel";
 import { ProviderLogo } from "./ProviderLogo";
 import { WipeDialog } from "./WipeDialog";
 import { RenameFolderDialog } from "./RenameFolderDialog";
@@ -942,6 +942,47 @@ export function Sidebar() {
       </div>
 
       <div className={`sidebar-body ${scrolling ? "scrolling" : ""}`} onScroll={onScroll} ref={body}>
+        {/* Where things are, as labelled rows above the conversations. */}
+        <div className="sidebar-nav remote-hidden">
+          <button
+            aria-current={view.kind === "signin" ? "page" : undefined}
+            className={`sidebar-nav-item ${view.kind === "signin" ? "on" : ""}`}
+            onClick={() => {
+              setView({ kind: "signin" });
+              void loadProviders();
+            }}
+            title={
+              updatesOut === 1
+                ? t("Providers (⌘,): 1 update available")
+                : updatesOut > 1
+                  ? t("Providers (⌘,): {count} updates available", { count: updatesOut })
+                  : t("Providers (⌘,)")
+            }
+            type="button"
+          >
+            <IconKey />
+            <span>{t("Providers")}</span>
+            {unseenUpdate && <span aria-label={t("update available")} className="badge-dot" />}
+          </button>
+          <button aria-current={view.kind === "teams" ? "page" : undefined} className={`sidebar-nav-item ${view.kind === "teams" ? "on" : ""}`} onClick={() => setView({ kind: "teams" })} title={t("Teams: an orchestrator and its workers")} type="button">
+            <IconAgents />
+            <span>{t("Teams")}</span>
+          </button>
+          <button
+            aria-current={view.kind === "settings" ? "page" : undefined}
+            className={`sidebar-nav-item ${view.kind === "settings" ? "on" : ""}`}
+            onClick={() => {
+              setView({ kind: "settings" });
+              void loadSettings();
+            }}
+            title={t("Settings (⌘;)")}
+            type="button"
+          >
+            <IconGear />
+            <span>{t("Settings")}</span>
+          </button>
+        </div>
+
         {projectGroups.length === 0 && (
           <button className="sidebar-empty" onClick={() => void addWorkspaceByPicker()} type="button">
             <IconFolder size={18} />
@@ -1309,65 +1350,8 @@ export function Sidebar() {
       )}
 
       <div className="sidebar-footer">
-        {PROVIDERS.some((provider) => usage[provider]?.primary) && <div className="sidebar-meters small muted">
-          {PROVIDERS.map((provider) => {
-            const snapshot = usage[provider];
-            if (!snapshot?.primary) return null;
-            const title = t("{provider}, account-wide. Details in a session's Context tab.", { provider: `${PROVIDER_LABELS[provider]}${snapshot.planType ? ` (${snapshot.planType})` : ""}` });
-            const pairs: WindowPair[] = snapshot.windows
-              ? pairWindows(snapshot.windows)
-              : [{ short: snapshot.primary, ...(snapshot.secondary ? { long: snapshot.secondary } : {}) }];
-            return pairs.map((pair, row) => (
-              <div className="sidebar-meter-row" key={`${provider}-${row}`} title={snapshot.limitReached ? `${title} · ${t("limit reached")}` : title}>
-                <span className={`sidebar-meter-name ${snapshot.limitReached ? "sidebar-meter-limit" : ""}`}>{row === 0 && <ProviderLogo provider={provider} size={16} />}</span>
-                {pair.short
-                  ? <UsageMeter usage={pair.short} fetchedAtUnixMs={snapshot.fetchedAtUnixMs} {...(pair.group ? { shortName: `${pair.group} · 5h` } : {})} />
-                  : <span className="sidebar-meter-group">{pair.group}</span>}
-                {pair.long ? <UsageMeter usage={pair.long} fetchedAtUnixMs={snapshot.fetchedAtUnixMs} {...(pair.group ? { shortName: "7d" } : {})} /> : <span />}
-              </div>
-            ));
-          })}
-        </div>}
+        <UsagePanel />
         {IS_REMOTE && <PhoneAppSettings />}
-        <div className="row remote-hidden">
-          <button
-            className={`icon-button ${view.kind === "signin" ? "on" : ""}`}
-            onClick={() => {
-              setView({ kind: "signin" });
-              void loadProviders();
-            }}
-            title={
-              updatesOut === 1
-                ? t("Providers (⌘,): 1 update available")
-                : updatesOut > 1
-                  ? t("Providers (⌘,): {count} updates available", { count: updatesOut })
-                  : t("Providers (⌘,)")
-            }
-            type="button"
-          >
-            <IconKey />
-            {unseenUpdate && <span aria-label={t("update available")} className="badge-dot" />}
-          </button>
-          <button
-            className={`icon-button ${view.kind === "teams" ? "on" : ""}`}
-            onClick={() => setView({ kind: "teams" })}
-            title={t("Teams: an orchestrator and its workers")}
-            type="button"
-          >
-            <IconAgents />
-          </button>
-          <button
-            className={`icon-button ${view.kind === "settings" ? "on" : ""}`}
-            onClick={() => {
-              setView({ kind: "settings" });
-              void loadSettings();
-            }}
-            title={t("Settings (⌘;)")}
-            type="button"
-          >
-            <IconGear />
-          </button>
-        </div>
       </div>
     </nav>
   );

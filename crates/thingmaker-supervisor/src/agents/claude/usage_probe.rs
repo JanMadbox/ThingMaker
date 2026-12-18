@@ -125,7 +125,15 @@ pub fn quota_from_usage(usage: &Value, now_unix_ms: u64) -> Result<QuotaSnapshot
     let mut windows = Vec::new();
     let mut locked = false;
     // The two windows every plan has, then any per-model week it reports.
-    for (key, minutes) in [("five_hour", 300u64), ("seven_day", 10_080), ("seven_day_opus", 10_080), ("seven_day_sonnet", 10_080)] {
+    // Whatever per-model week it names (`seven_day_opus`, `seven_day_sonnet`, a newer model's): not a fixed list.
+    let mut keys: Vec<(String, u64)> = vec![("five_hour".into(), 300), ("seven_day".into(), 10_080)];
+    if let Some(all) = limits.as_object() {
+        let mut models: Vec<&String> = all.keys().filter(|key| key.starts_with("seven_day_")).collect();
+        models.sort();
+        keys.extend(models.into_iter().map(|key| (key.clone(), 10_080)));
+    }
+    for (key, minutes) in keys {
+        let key = key.as_str();
         let Some(window) = limits.get(key).filter(|value| value.is_object()) else { continue };
         let used = window.get("utilization").and_then(Value::as_f64);
         if used.is_none() && key != "five_hour" && key != "seven_day" {

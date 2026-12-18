@@ -44,15 +44,15 @@ export type ModelProfile = {
   /** One line on what it is best at, from the numbers. Shown in English. */
   bestAt: string;
   /** Intelligence Index at the highest effort measured. */
-  intelligence: number;
+  intelligence?: number;
   /** The same index per effort level, where it was measured. */
   byEffort?: Partial<Record<string, number>>;
   /** Terminal-Bench 4.1, percent solved. */
-  coding: number;
+  coding?: number;
   /** Output tokens per second. */
-  speed: number;
+  speed?: number;
   /** Dollars per task at the highest effort. */
-  cost: number;
+  cost?: number;
   /** arena.ai WebDev score: how people rate the look of what it builds, in blind votes. Unset when not read. */
   design?: number;
   /** Superseded by a newer model of its family. */
@@ -73,21 +73,24 @@ const ENTRIES: Entry[] = [
   { family: /sol/, version: /6[-. ]2/, rated: "GPT-6.2 Sol", kind: "value", bestAt: "Best value for coding: solid results at about a dollar a task.", intelligence: 57, byEffort: { low: 41, medium: 52, high: 55, xhigh: 56, max: 57 }, coding: 60.1, speed: 63, cost: 1.01, design: 1755 },
   { family: /sol/, version: /6[-. ]1/, rated: "GPT-6.1 Sol", kind: "old", bestAt: "Older Sol: slower than 6.2 Sol for the same price.", intelligence: 55, coding: 56.6, speed: 38, cost: 1.46, superseded: true, design: 1750 },
   { family: /terra/, version: /6[-. ]1/, rated: "GPT-6.1 Terra", kind: "facts", bestAt: "Budget mid-tier that sticks to the facts. Slow at high effort.", intelligence: 51, byEffort: { low: 29, medium: 38, high: 43, xhigh: 45, max: 51 }, coding: 56.6, speed: 55, cost: 0.96, design: 1692 },
-  { family: /luna/, version: /6(?![-. ]\d)/, rated: "GPT-6 Luna", kind: "fast", bestAt: "Cheapest and quickest for small edits. Not for hard coding.", intelligence: 28, byEffort: { low: 10, medium: 18, high: 21, xhigh: 23, max: 28 }, coding: 12.6, speed: 142, cost: 0.2 },
+  { family: /luna/, version: /6(?![-. ]\d)/, rated: "GPT-6 Luna", kind: "fast", bestAt: "Cheapest and quickest for small edits. Not for hard coding.", intelligence: 28, byEffort: { low: 10, medium: 18, high: 21, xhigh: 23, max: 28 }, coding: 12.6, speed: 142, cost: 0.2, design: 1580 },
   { family: /neon/, version: /4/, rated: "Gemini 4 Neon", kind: "allround", bestAt: "Google's best for coding agents: fast, and rarely makes things up.", intelligence: 62, byEffort: { low: 44, medium: 55, high: 60, xhigh: 62 }, coding: 65.2, speed: 122, cost: 6.44, design: 1758 },
   { family: /carbon/, version: /4/, rated: "Gemini 4 Carbon", kind: "deep", bestAt: "Top score on terminal tasks; slower than Neon.", intelligence: 60, byEffort: { low: 54, medium: 58, high: 60 }, coding: 66.2, speed: 81, cost: 7.76, design: 1758 },
   { family: /hydrogen/, version: /4/, rated: "Gemini 4 Hydrogen", kind: "fast", bestAt: "Fast and cheap, and rarely makes things up.", intelligence: 54, byEffort: { low: 27, medium: 41, high: 51, xhigh: 54 }, coding: 55.1, speed: 188, cost: 3.16, design: 1701 },
-  { family: /argon/, version: /4/, rated: "Gemini 4 Argon", kind: "facts", bestAt: "Most factually reliable. Weak on hard coding.", intelligence: 51, coding: 58.1, speed: 85, cost: 7.06 },
+  // Only its arena.ai WebDev votes exist so far: Artificial Analysis has not measured it.
+  { family: /helium/, rated: "Gemini 4 Helium", kind: "web", bestAt: "New and barely measured: only its web-design votes exist so far, where it beats Hydrogen.", design: 1755 },
+  { family: /argon/, version: /4/, rated: "Gemini 4 Argon", kind: "facts", bestAt: "Most factually reliable. Weak on hard coding.", intelligence: 51, coding: 58.1, speed: 85, cost: 7.06, design: 1684 },
   { family: /flash/, version: /3[-. ]8/, rated: "Gemini 3.8 Flash", kind: "old", bestAt: "Older quick model. Replaced by Hydrogen.", intelligence: 31, byEffort: { low: 22, medium: 30, high: 31 }, coding: 18.2, speed: 127, cost: 3.02, superseded: true },
 ];
 
 /** The best value of each score among the measured models: what a full bar is. */
+const measured = (pick: (entry: Entry) => number | undefined) => ENTRIES.map(pick).filter((value): value is number => value !== undefined);
 export const PROFILE_BEST = {
-  intelligence: Math.max(...ENTRIES.map((entry) => entry.intelligence)),
-  coding: Math.max(...ENTRIES.map((entry) => entry.coding)),
-  speed: Math.max(...ENTRIES.map((entry) => entry.speed)),
-  cheapest: Math.min(...ENTRIES.map((entry) => entry.cost)),
-  dearest: Math.max(...ENTRIES.map((entry) => entry.cost)),
+  intelligence: Math.max(...measured((entry) => entry.intelligence)),
+  coding: Math.max(...measured((entry) => entry.coding)),
+  speed: Math.max(...measured((entry) => entry.speed)),
+  cheapest: Math.min(...measured((entry) => entry.cost)),
+  dearest: Math.max(...measured((entry) => entry.cost)),
 } as const;
 
 /** arena.ai WebDev, 172 models: the top score, and the lowest one read (not confirmed as the last place). */
@@ -140,14 +143,85 @@ export function scoreRows(profile: ModelProfile, effort?: string): { rows: Score
   const intelligence = at ?? profile.intelligence;
   const span = Math.log(PROFILE_BEST.dearest) - Math.log(PROFILE_BEST.cheapest);
   const clamp = (value: number) => Math.max(0.04, Math.min(1, value));
-  return {
-    atEffort: at !== undefined && effort ? effort.toLowerCase() : null,
-    rows: [
-      { key: "intelligence", value: String(intelligence), fill: clamp(intelligence / PROFILE_BEST.intelligence) },
-      { key: "coding", value: `${Math.round(profile.coding)}%`, fill: clamp(profile.coding / PROFILE_BEST.coding) },
-      ...(profile.design ? [{ key: "art" as const, value: `${profile.design} Elo`, fill: clamp((profile.design - DESIGN_RANGE.bottom) / (DESIGN_RANGE.top - DESIGN_RANGE.bottom)) }] : []),
-      { key: "speed", value: `${profile.speed} t/s`, fill: clamp(profile.speed / PROFILE_BEST.speed) },
-      { key: "cost", value: `$${profile.cost < 10 ? profile.cost.toFixed(2) : Math.round(profile.cost)}`, fill: clamp((Math.log(PROFILE_BEST.dearest) - Math.log(profile.cost)) / span) },
-    ],
+  const rows: ScoreRow[] = [];
+  // Only what was measured: a model with one number shows one meter.
+  if (intelligence !== undefined) rows.push({ key: "intelligence", value: String(intelligence), fill: clamp(intelligence / PROFILE_BEST.intelligence) });
+  if (profile.coding !== undefined) rows.push({ key: "coding", value: `${Math.round(profile.coding)}%`, fill: clamp(profile.coding / PROFILE_BEST.coding) });
+  if (profile.design !== undefined) rows.push({ key: "art", value: `${profile.design} Elo`, fill: clamp((profile.design - DESIGN_RANGE.bottom) / (DESIGN_RANGE.top - DESIGN_RANGE.bottom)) });
+  if (profile.speed !== undefined) rows.push({ key: "speed", value: `${profile.speed} t/s`, fill: clamp(profile.speed / PROFILE_BEST.speed) });
+  if (profile.cost !== undefined) rows.push({ key: "cost", value: `$${profile.cost < 10 ? profile.cost.toFixed(2) : Math.round(profile.cost)}`, fill: clamp((Math.log(PROFILE_BEST.dearest) - Math.log(profile.cost)) / span) });
+  return { atEffort: at !== undefined && effort ? effort.toLowerCase() : null, rows };
+}
+
+const EFFORT_ORDER = ["low", "medium", "high", "xhigh", "max"];
+
+/** One model a provider lists once per effort (`gemini-helium-low`, `gemini-helium-high`, …). */
+export type EffortGroup<M> = { /** The model without its effort: what the box shows. */ model: M; /** Its catalog entry per effort, lowest first. Empty when the provider lists it once. */ variants: { effort: string; model: M }[] };
+
+/**
+ * A catalog with the entries that are one model at several efforts folded
+ * into one, in the catalog's order. Only ids that end in an effort fold, and
+ * only when at least two share what comes before it.
+ */
+export function groupEffortVariants<M extends { id: string; name: string }>(catalog: M[]): EffortGroup<M>[] {
+  const base = (model: M) => {
+    const effort = effortInId(model.id);
+    return effort ? { key: model.id.slice(0, model.id.toLowerCase().lastIndexOf(`-${effort}`)), effort } : null;
   };
+  const count = new Map<string, number>();
+  for (const model of catalog) {
+    const found = base(model);
+    if (found) count.set(found.key, (count.get(found.key) ?? 0) + 1);
+  }
+  const groups = new Map<string, EffortGroup<M>>();
+  const out: EffortGroup<M>[] = [];
+  for (const model of catalog) {
+    const found = base(model);
+    if (!found || (count.get(found.key) ?? 0) < 2) {
+      out.push({ model, variants: [] });
+      continue;
+    }
+    let group = groups.get(found.key);
+    if (!group) {
+      group = { model: { ...model, id: found.key, name: model.name.replace(/\s*\((low|medium|high|xhigh|max)\)\s*$/i, "") }, variants: [] };
+      groups.set(found.key, group);
+      out.push(group);
+    }
+    group.variants.push({ effort: found.effort, model });
+  }
+  for (const group of groups.values()) group.variants.sort((a, b) => EFFORT_ORDER.indexOf(a.effort) - EFFORT_ORDER.indexOf(b.effort));
+  return out;
+}
+
+/** One window of a provider's quota, as the provider names it. */
+type Window = { kind: string; usedPercent?: number; windowMinutes?: number; resetsAt?: number };
+
+/** How much of the plan is left for one model: the tightest of the windows that count against it. */
+export type UsageLeft = { /** 0 to 100. */ percent: number; /** The window that binds, as the provider names it. */ kind: string; /** Unix seconds. */ resetsAt?: number };
+
+/**
+ * What is left of the subscription for `model`, from the provider's last
+ * reading. A provider's windows do not all count against every model:
+ * Claude has a week per model family beside the shared 5 hours and week
+ * (`seven_day_opus`, …), and Antigravity keeps Gemini models and the others
+ * (`3p-…`) apart. Null when there is no reading with percentages.
+ */
+export function usageLeft(provider: string, model: { id: string; name: string } | undefined, windows: Window[] | undefined): UsageLeft | null {
+  if (!windows) return null;
+  const text = `${model?.id ?? ""} ${model?.name ?? ""}`.toLowerCase();
+  const counts = (kind: string) => {
+    if (provider === "claude") {
+      const family = /^seven_day_(.+)$/.exec(kind)?.[1];
+      return family ? text.includes(family.replace(/_/g, " ")) || text.includes(family.replace(/_/g, "-")) : true;
+    }
+    if (provider === "gemini") return kind.startsWith("gemini-") === text.includes("gemini");
+    return true;
+  };
+  let tightest: UsageLeft | null = null;
+  for (const window of windows) {
+    if (window.usedPercent === undefined || !counts(window.kind)) continue;
+    const percent = Math.max(0, Math.min(100, 100 - window.usedPercent));
+    if (!tightest || percent < tightest.percent) tightest = { percent, kind: window.kind, ...(window.resetsAt !== undefined ? { resetsAt: window.resetsAt } : {}) };
+  }
+  return tightest;
 }

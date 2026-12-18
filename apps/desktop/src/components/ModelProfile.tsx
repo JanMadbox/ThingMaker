@@ -7,9 +7,10 @@ import { useEffect, type ReactNode } from "react";
 import { ACCOUNT_PROVIDERS, type AccountView, type Provider, type ProviderModel } from "@thingmaker/contracts";
 import { api } from "../ipc";
 import { useStore } from "../store";
-import { PROFILE_SOURCE, artFor, profileFor, scoreRows, type ProfileKind, type ScoreRow } from "../modelProfiles";
+import { PROFILE_SOURCE, artFor, profileFor, usageLeft, scoreRows, type ProfileKind, type ScoreRow } from "../modelProfiles";
 import { IconAgents, IconBolt, IconBrain, IconCheckCircle, IconCode, IconExternal, IconPalette, IconSpark, IconSummit, IconUndo } from "./icons";
 import { t } from "../i18n";
+import { untilText } from "./UsageMeter";
 
 function KindIcon({ kind, size = 13 }: { kind: ProfileKind; size?: number }) {
   switch (kind) {
@@ -152,13 +153,13 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
                 <Ring fill={row.fill}>{row.key === "intelligence" ? <IconBrain size={16} /> : row.key === "coding" ? <IconCode size={16} /> : <IconPalette size={16} />}</Ring>
               ) : row.key === "speed" ? (
                 [1, 2, 3].map((step) => (
-                  <span className={step <= speedLevel(profile.speed) ? "on" : ""} key={step}>
+                  <span className={step <= speedLevel(profile.speed ?? 0) ? "on" : ""} key={step}>
                     <IconBolt size={15} />
                   </span>
                 ))
               ) : (
                 [1, 2, 3].map((step) => (
-                  <span className={`model-dollar ${step <= costLevel(profile.cost) ? "on" : ""}`} key={step}>
+                  <span className={`model-dollar ${step <= costLevel(profile.cost ?? 0) ? "on" : ""}`} key={step}>
                     $
                   </span>
                 ))
@@ -167,6 +168,28 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
           </span>
         ))}
       </span>
+    </span>
+  );
+}
+
+/**
+ * How much of the subscription is left for a model: a small battery with the
+ * percentage, the same unit on every row. Nothing when the provider gave no
+ * reading (not signed in, an API key, a local model).
+ */
+export function UsageLeftMeter({ provider, model }: { provider: Provider; model: ProviderModel | undefined }) {
+  const quota = useStore((s) => s.quotas[provider]);
+  const left = usageLeft(provider, model, quota?.windows);
+  if (!left) return <span aria-hidden="true" className="model-usage empty" />;
+  const percent = Math.round(left.percent);
+  const reset = left.resetsAt !== undefined ? left.resetsAt * 1000 - Date.now() : null;
+  const title = [t("{percent}% of your plan left for this model ({window})", { percent, window: left.kind.replace(/[_-]/g, " ") }), reset !== null && reset > 0 ? t("refills in {time}", { time: untilText(reset) }) : null].filter(Boolean).join(" · ");
+  return (
+    <span aria-label={title} className={`model-usage ${percent < 25 ? "low" : ""}`} role="img" title={title}>
+      <span aria-hidden="true" className="model-usage-bar">
+        <i style={{ width: `${percent}%` }} />
+      </span>
+      <span aria-hidden="true">{percent}%</span>
     </span>
   );
 }

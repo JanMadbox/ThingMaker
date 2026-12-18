@@ -20,7 +20,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefi
 import { useStore } from "./store";
 import { TeamChart } from "./components/TeamChart";
 import { roleOf, starterCombo, starterLead, suggestModel, withRole } from "./teamRoles";
-import { effortInId, profileFor, scoreRows } from "./modelProfiles";
+import { effortInId, groupEffortVariants, profileFor, scoreRows } from "./modelProfiles";
 import { helperPresetFrom, workerFromPreset, type HelperPreset } from "./team";
 
 const model = (id: string, name: string, efforts: string[], extra: Partial<ProviderModel> = {}): ProviderModel => ({ id, name, needsCredits: false, efforts, inputImage: true, isDefault: false, ...extra });
@@ -251,6 +251,15 @@ describe("model profiles", () => {
     expect(profileFor({ id: "gpt-7-sol", name: "GPT-7 Sol" })).toMatchObject({ exact: false, profile: { rated: "GPT-6.2 Sol" } });
     expect(profileFor({ id: "gemini-3.1-pro", name: "Gemini 3.1 Pro" })).toBeNull();
     expect(profileFor({ id: "@agent/qwen3-sol:8b", name: "qwen3-sol" })).toBeNull();
+  });
+
+  it("fold a model listed once per effort into one, lowest effort first", () => {
+    const list = ["gemini-helium-high", "gemini-helium-low", "gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-3.1-pro-high", "opus"].map((id) => ({ id, name: `${id} (High)` }));
+    const groups = groupEffortVariants(list);
+    expect(groups.map((group) => group.model.id)).toEqual(["gemini-helium", "gemini-4-hydrogen", "gemini-3.1-pro-high", "opus"]);
+    expect(groups[0]?.variants.map((variant) => variant.effort)).toEqual(["low", "high"]);
+    expect(groups[0]?.model.name).toBe("gemini-helium-high");
+    expect(groups[2]?.variants).toEqual([]);
   });
 
   it("move the smarts score with the effort, where that effort was measured", () => {

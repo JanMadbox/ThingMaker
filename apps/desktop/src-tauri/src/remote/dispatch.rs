@@ -301,7 +301,7 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
         "delegation_job_cancel" => async_call!(app, args, delegation::delegation_job_cancel, "request"),
         "delegation_job_retry" => sync_call!(app, args, delegation::delegation_job_retry, "request"),
         "delegation_retry_policy_get" => sync_call!(app, args, delegation::delegation_retry_policy_get),
-        "provider_quota" => async_call!(app, args, providers::provider_quota, "provider"),
+        "provider_quota" => async_call!(app, args, providers::provider_quota, "provider", "account"),
         "providers_status" => async_call!(app, args, providers::providers_status),
         "provider_models" => async_call!(app, args, providers::provider_models, "provider"),
         "settings_get" => sync_call!(app, args, app_commands::settings_get),

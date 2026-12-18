@@ -18,8 +18,8 @@ import { IconAgents, IconBolt, IconCode, IconDoc, IconExport, IconEyeCheck, Icon
 import { CatalogExport } from "./CatalogExport";
 import { IS_REMOTE } from "../remote/mode";
 import { FEATURES } from "../features";
-import { AccountSelect, ModelScores, ScoresSource, accountChip, useAccounts, ArtScore } from "./ModelProfile";
-import { effortInId } from "../modelProfiles";
+import { AccountSelect, ModelScores, ScoresSource, accountChip, useAccounts, ArtScore, UsageLeftMeter } from "./ModelProfile";
+import { effortInId, groupEffortVariants, type EffortGroup } from "../modelProfiles";
 import { t } from "../i18n";
 
 export function roleLabel(role: RoleId | null): string {
@@ -118,17 +118,17 @@ function EffortBar({ model, effort }: { model: ProviderModel | undefined; effort
   );
 }
 
-function EffortSwitch({ model, value, onChange }: { model: ProviderModel | undefined; value: string | undefined; onChange: (effort: string | undefined) => void }) {
+function EffortSwitch({ model, value, onChange, noDefault = false }: { model: ProviderModel | undefined; value: string | undefined; onChange: (effort: string | undefined) => void; /** Every step is an effort: there is no provider default to fall back to. */ noDefault?: boolean }) {
   const efforts = model?.efforts ?? [];
   if (!model) return <span className="small muted">{value ? t("{effort}, kept as it was: the provider does not list this model now.", { effort: value }) : t("The provider does not list this model now.")}</span>;
   if (efforts.length === 0) return <span className="small muted">{t("This model has one effort.")}</span>;
   // A slider: leftmost is the provider's default, then each effort, low to high.
-  const steps: (string | undefined)[] = [undefined, ...efforts];
+  const steps: (string | undefined)[] = noDefault ? efforts : [undefined, ...efforts];
   const at = Math.max(0, steps.indexOf(value));
   const name = value ?? t("Default");
   return (
     <span className="effort-slider">
-      <input aria-label={t("Effort")} aria-valuetext={name} max={steps.length - 1} min={0} onChange={(event) => onChange(steps[Number(event.target.value)])} step={1} style={{ "--at": `${(at / (steps.length - 1)) * 100}%` } as CSSProperties} type="range" value={at} />
+      <input aria-label={t("Effort")} aria-valuetext={name} max={Math.max(1, steps.length - 1)} min={0} onChange={(event) => onChange(steps[Number(event.target.value)])} step={1} style={{ "--at": `${(at / Math.max(1, steps.length - 1)) * 100}%` } as CSSProperties} type="range" value={at} />
       <span className="effort-slider-value">{name}</span>
     </span>
   );
@@ -245,7 +245,8 @@ function ModelPicker({
           // not offered. A local image model may be a helper, never the lead,
           // and it needs no Ollama: it is ready whenever it is installed.
           const catalog = (catalogs[provider] ?? []).filter((model) => provider !== "local" || model.id.startsWith("@agent/") || (picking.kind !== "lead" && isLocalImageModel(model.id)));
-          const options: Array<ProviderModel | undefined> = catalog.length > 0 ? catalog : provider === "local" ? [] : [undefined];
+          // A model the provider lists once per effort (Gemini) is one row with an effort slider.
+          const options: Array<EffortGroup<ProviderModel> | undefined> = catalog.length > 0 ? groupEffortVariants(catalog) : provider === "local" ? [] : [undefined];
           const images = provider === "local" && catalog.some((model) => isLocalImageModel(model.id));
           return (
             <div className="chart-picker-col" key={provider}>
@@ -256,26 +257,35 @@ function ModelPicker({
                 {provider === "local" && (ready || images) && <span className="chip small chip-private">{t("free")}</span>}
               </div>
               <div className="model-cards">
-                {options.map((model) => {
-                  const isCurrent = current?.provider === provider && (current.model ?? undefined) === model?.id;
-                  const isSuggested = !isCurrent && suggested?.provider === provider && suggested.model?.id === model?.id;
-                  const efforts = model?.efforts ?? [];
-                  const image = isLocalImageModel(model?.id);
+                {options.map((option) => {
+                  const variants = option?.variants ?? [];
+                  const folded = variants.length > 0;
+                  const shownModel = option?.model;
+                  const efforts = folded ? variants.map((variant) => variant.effort) : (shownModel?.efforts ?? []);
+                  const currentVariant = current?.provider === provider ? variants.find((variant) => variant.model.id === current.model) : undefined;
+                  const isCurrent = current?.provider === provider && (folded ? !!currentVariant : (current.model ?? undefined) === shownModel?.id);
+                  const isSuggested = !isCurrent && suggested?.provider === provider && (folded ? variants.some((variant) => variant.model.id === suggested.model?.id) : suggested.model?.id === shownModel?.id);
+                  const image = isLocalImageModel(shownModel?.id);
                   const on = image || ready;
-                  const key = `${provider}:${model?.id ?? ""}`;
+                  const key = `${provider}:${shownModel?.id ?? ""}`;
                   const touched = choices[key];
-                  // A box starts on what the member has now (its effort when this model
+                  // A row starts on what the member has now (its effort when this model
                   // offers it, its account on the same provider), else the role's effort.
-                  const kept = current?.effort && efforts.includes(current.effort) ? current.effort : undefined;
-                  const effort = touched && "effort" in touched ? touched.effort : (kept ?? roleEffort(picking.kind === "lead" ? null : role, model));
+                  const kept = folded ? currentVariant?.effort : current?.effort && efforts.includes(current.effort) ? current.effort : undefined;
+                  const sliderModel = shownModel && folded ? { ...shownModel, efforts } : shownModel;
+                  const wanted = touched && "effort" in touched ? touched.effort : (kept ?? roleEffort(picking.kind === "lead" ? null : role, sliderModel));
+                  // A folded model always runs at one of its listed efforts.
+                  const effort = folded ? (wanted && efforts.includes(wanted) ? wanted : efforts.includes("high") ? "high" : efforts[0]) : wanted;
+                  // What joins the team: the catalog entry for that effort, or the model with the effort beside it.
+                  const model = folded ? variants.find((variant) => variant.effort === effort)?.model : shownModel;
                   const account = touched && "account" in touched ? touched.account : current?.provider === provider ? current.account : undefined;
-                  const choose = () => on && onPick(provider, model, { effort, account });
+                  const choose = () => on && onPick(provider, model, { effort: folded ? undefined : effort, account });
                   const set = (next: PickChoice) => setChoices((before) => ({ ...before, [key]: { effort, account, ...next } }));
                   return (
-                    <div className={`model-card ${isCurrent ? "current" : ""} ${isSuggested ? "suggested" : ""} ${on ? "" : "off"}`} key={model?.id ?? "default"}>
+                    <div className={`model-card ${isCurrent ? "current" : ""} ${isSuggested ? "suggested" : ""} ${on ? "" : "off"}`} key={shownModel?.id ?? "default"}>
                       <button aria-disabled={!on} className={`chart-pick model-card-main ${isCurrent ? "current" : ""} ${on ? "" : "off"}`} onClick={choose} title={model?.description} type="button">
                         <span className="chart-pick-name">
-                          {model?.name ?? t("Account default")}
+                          {shownModel?.name ?? t("Account default")}
                           {isCurrent && <span className="chart-badge current">{t("current")}</span>}
                           {isSuggested && <span className="chart-badge suggested">{t("suggested")}</span>}
                           {model?.needsCredits && <span className="chart-badge credits">{t("credits")}</span>}
@@ -291,14 +301,15 @@ function ModelPicker({
                           <span className="small muted">{t("the account's choice")}</span>
                         )}
                       </button>
+                      {!image && <UsageLeftMeter model={model} provider={provider} />}
                       {on && !image && (
                         <div className="model-card-controls">
                           {efforts.length > 0 && (
                             <div className="field model-card-field">
-                              <EffortSwitch model={model} onChange={(next) => set({ effort: next })} value={effort} />
+                              <EffortSwitch model={sliderModel} noDefault={folded} onChange={(next) => set({ effort: next })} value={effort} />
                             </div>
                           )}
-                          <AccountSelect label={t("Account for {model}", { model: model?.name ?? PROVIDER_LABELS[provider] })} onChange={(next) => set({ account: next })} provider={provider} value={account} />
+                          <AccountSelect label={t("Account for {model}", { model: shownModel?.name ?? PROVIDER_LABELS[provider] })} onChange={(next) => set({ account: next })} provider={provider} value={account} />
                           <button className={`button button-small ${isSuggested ? "button-primary" : ""}`} onClick={choose} type="button">
                             {picking.kind === "add" && <IconPlus size={12} />} {action}
                           </button>

@@ -302,3 +302,342 @@ h2 {
 .model-card-field {
   flex: 1 1 100%;
 }
+
+/* ---------- Models as a comparison list ----------
+   One slim row per model, every meter in the same column on every row, so
+   the whole catalog fits on a laptop screen and compares down the page. */
+
+.chart-picker-grid {
+  gap: 14px;
+}
+
+.model-cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+@media (min-width: 2100px) {
+  .model-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+}
+
+.model-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 14px;
+  padding: 0 10px 0 0;
+  min-height: 46px;
+}
+
+.model-card .model-card-main {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  padding: 6px 0 6px 14px;
+  text-align: left;
+}
+
+.model-card .chart-pick-name {
+  flex: none;
+  width: 190px;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-profile {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.model-kind {
+  flex: none;
+  width: 118px;
+  align-self: center;
+  justify-content: flex-start;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.model-unrated {
+  width: 118px;
+  white-space: nowrap;
+}
+
+.model-meters {
+  display: grid;
+  grid-template-columns: 30px 30px 30px 50px 34px;
+  gap: 8px;
+  align-items: center;
+}
+
+.model-meter-intelligence { grid-column: 1; }
+.model-meter-coding { grid-column: 2; }
+.model-meter-art { grid-column: 3; }
+.model-meter-speed { grid-column: 4; margin-left: 0; justify-content: center; }
+.model-meter-cost { grid-column: 5; justify-content: flex-start; }
+
+.model-meter-graphic {
+  height: 30px;
+  gap: 0;
+}
+
+.model-ring svg {
+  width: 30px;
+  height: 30px;
+}
+
+.model-ring-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.model-meter-speed svg {
+  width: 13px;
+  height: 13px;
+}
+
+.model-dollar {
+  font-size: 14px;
+}
+
+.model-card-controls {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0;
+  min-width: 0;
+}
+
+.model-card-field {
+  flex: 0 1 190px;
+  min-width: 110px;
+}
+
+.model-card-controls .model-account {
+  flex: 0 1 150px;
+}
+
+.model-card-controls > .button {
+  margin-left: 0;
+  flex: none;
+}
+
+.effort-slider {
+  gap: 8px;
+}
+
+.effort-slider-value {
+  min-width: 48px;
+  font-size: 11.5px;
+}
+
+/* Narrow windows: the tag goes first, then the row wraps its controls. */
+@media (max-width: 1250px) {
+  .model-kind,
+  .model-unrated {
+    display: none;
+  }
+}
+
+/* What is left of the plan for a model: a small battery, same unit on every row. */
+.model-usage {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 84px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.model-usage-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+
+.model-usage-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--ok);
+}
+
+.model-usage.low .model-usage-bar i {
+  background: var(--error);
+}
+
+.model-usage.low {
+  color: var(--error);
+}
+
+@media (max-width: 1100px) {
+  .model-usage.empty {
+    display: none;
+  }
+}
+
+/* ---------- Sidebar: labelled places on top, usage at the bottom ---------- */
+
+.sidebar-nav {
+  display: grid;
+  gap: 2px;
+  padding: 2px 4px 8px;
+}
+
+.sidebar-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--text-2);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-nav-item svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.sidebar-nav-item:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.sidebar-nav-item.on {
+  background: var(--c);
+  color: #fff;
+}
+
+.sidebar-nav-item.on svg {
+  color: #fff;
+}
+
+.sidebar-nav-item .badge-dot {
+  position: static;
+  margin-left: auto;
+}
+
+.usage-panel {
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.usage-total,
+.usage-window {
+  display: grid;
+  grid-template-columns: 58px minmax(40px, 1fr) 24px;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.usage-total {
+  grid-template-columns: auto minmax(40px, 1fr) 24px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.usage-total .usage-bar {
+  height: 8px;
+}
+
+.usage-provider {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.usage-provider-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  margin-bottom: 1px;
+}
+
+.usage-plan {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.usage-plan.warn,
+.usage-window-note.warn {
+  color: var(--warn);
+}
+
+.usage-window-name {
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: capitalize;
+}
+
+.usage-window b,
+.usage-total b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.usage-window-note {
+  grid-column: 2 / -1;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: -2px;
+}
+
+.usage-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+
+.usage-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ok);
+}
+
+.usage-bar.mid i {
+  background: var(--warn);
+}
+
+.usage-bar.low i {
+  background: var(--error);
+}
+
+.sidebar-footer {
+  border-top: 0;
+}

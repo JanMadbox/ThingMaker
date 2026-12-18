@@ -18,16 +18,34 @@ pub struct Recommended {
 
 const GB: u64 = 1_000_000_000;
 
-/// In the order offered. Phase 0: `qwen3:8b` made real tool calls through
-/// Claude Code where `llama3.1:8b` only described them.
+/// In the order offered: small first. Names and sizes were read from Ollama's
+/// library on 2026-12-18. The plain tag is named on purpose: on Apple
+/// Silicon Ollama (0.19 and later) runs these through its MLX engine where
+/// the library has an MLX build, which is its fastest path on a Mac.
 pub const RECOMMENDED: &[Recommended] = &[
-    Recommended { name: "qwen3:8b", purpose: "Everyday chat and reasoning; can be an agent", size_bytes: 5_200_000_000, agent: true },
-    Recommended { name: "qwen3:4b", purpose: "Quick chat on smaller computers", size_bytes: 2_500_000_000, agent: true },
-    Recommended { name: "qwen2.5-coder:7b", purpose: "Code", size_bytes: 4_700_000_000, agent: true },
-    Recommended { name: "gemma3:12b", purpose: "Chat about images; chat only", size_bytes: 8_100_000_000, agent: false },
-    Recommended { name: "qwen3:14b", purpose: "Stronger chat and reasoning", size_bytes: 9_300_000_000, agent: true },
+    Recommended { name: "qwen3.5:9b", purpose: "Fast general model; sees images; can be an agent", size_bytes: 7_600_000_000, agent: true },
+    Recommended { name: "qwen3.5:4b", purpose: "Very fast helper for small jobs", size_bytes: 4 * GB, agent: true },
+    Recommended { name: "gemma4:12b", purpose: "Strong small model; sees images", size_bytes: 8 * GB, agent: true },
+    Recommended { name: "mimo-v2.6:9b", purpose: "Small code and agent model", size_bytes: 8_700_000_000, agent: true },
+    Recommended { name: "lfm3:1.7b", purpose: "Tiny and very fast", size_bytes: 1_700_000_000, agent: true },
+    Recommended { name: "phi4-mini", purpose: "Small, with tool calls", size_bytes: 2_500_000_000, agent: true },
     Recommended { name: "gpt-oss:20b", purpose: "Stronger reasoning; can be an agent", size_bytes: 14 * GB, agent: true },
-    Recommended { name: "qwen3-coder:30b", purpose: "Stronger code agent", size_bytes: 19 * GB, agent: true },
+    Recommended { name: "devstral-small-2:24b", purpose: "Code agent: explores a codebase, edits many files", size_bytes: 15 * GB, agent: true },
+    Recommended { name: "mistral-small3.2:24b", purpose: "Chat that follows instructions well; sees images", size_bytes: 15 * GB, agent: true },
+    Recommended { name: "gemma4:26b", purpose: "Faster big Gemma; sees images", size_bytes: 18 * GB, agent: true },
+    Recommended { name: "qwen3.8:27b", purpose: "Newest Qwen 3: code, research and agent work", size_bytes: 19 * GB, agent: true },
+    Recommended { name: "qwen3.6:27b", purpose: "Code agent", size_bytes: 19 * GB, agent: true },
+    Recommended { name: "gemma4:31b", purpose: "Largest Gemma 4; sees images", size_bytes: 20 * GB, agent: true },
+    Recommended { name: "muse-glimmer:30b", purpose: "Agent work and tool use", size_bytes: 18 * GB, agent: true },
+    Recommended { name: "nemotron-3.5-lightning:30b", purpose: "Always-on agent, text only", size_bytes: 19 * GB, agent: true },
+    Recommended { name: "north-mini-code-1.0", purpose: "Code agent with a very long window", size_bytes: 19 * GB, agent: true },
+    Recommended { name: "laguna-xs-2.1", purpose: "Code agent for long tasks", size_bytes: 20 * GB, agent: true },
+    Recommended { name: "glm-4.7-flash", purpose: "Chat and code, text only", size_bytes: 19 * GB, agent: true },
+    Recommended { name: "qwen3-coder:30b", purpose: "Older long-window code agent", size_bytes: 19 * GB, agent: true },
+    Recommended { name: "inkling-2-mini", purpose: "Reasoning; sees images", size_bytes: 20 * GB, agent: true },
+    Recommended { name: "qwen3.5:35b", purpose: "Code agent", size_bytes: 22 * GB, agent: true },
+    Recommended { name: "qwen3.6:35b", purpose: "Strongest code agent that fits 48 GB comfortably", size_bytes: 23 * GB, agent: true },
+    Recommended { name: "flint-1.1", purpose: "Code agent", size_bytes: 24 * GB, agent: true },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

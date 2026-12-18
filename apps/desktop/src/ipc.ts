@@ -523,7 +523,8 @@ export const api = {
     channel.onmessage = onProgress;
     return call<void>(COMMANDS.appUpdateInstall, { onProgress: channel });
   },
-  providerQuota: (provider: Provider) => call<QuotaSnapshot | null>(COMMANDS.providerQuota, { provider }),
+  /** `account` asks about one account without making it the active one. */
+  providerQuota: (provider: Provider, account?: string) => call<QuotaSnapshot | null>(COMMANDS.providerQuota, { provider, account: account ?? null }),
   providerLogout: (provider: Provider, account?: string) => call<void>(COMMANDS.providerLogout, { provider, account: account ?? null }),
   accountsList: (provider: Provider) => call<AccountView[]>(COMMANDS.accountsList, { provider }),
   accountAdd: (provider: Provider, label: string) => call<AccountView>(COMMANDS.accountAdd, { provider, label }),

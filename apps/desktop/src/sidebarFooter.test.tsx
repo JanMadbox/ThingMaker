@@ -29,7 +29,9 @@ describe("the sidebar footer", () => {
   it("names each provider's usage by its logo", () => {
     const { container } = render(<Sidebar />);
     expect(screen.getByAltText("Codex logo")).toBeTruthy();
-    expect(container.querySelector(".sidebar-meter-name")?.textContent).toBe("");
+    expect(container.querySelector(".sidebar-meter-name")?.textContent).toBe("Codex");
+    // Each window on the same 0 to 100 scale: what is left, not what is used.
+    expect([...container.querySelectorAll(".usage-window b")].map((node) => node.textContent)).toEqual(["96", "92"]);
   });
 
   it("drops the update dot once Providers has been opened, until a newer release", () => {
