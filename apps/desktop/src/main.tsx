@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { CrewWidget } from "./components/CrewWidget";
 import "./styles.css";
+import "./lab-theme.css";
 import { IS_REMOTE } from "./remote/mode";
 import { restoreZoom } from "./zoom";
 

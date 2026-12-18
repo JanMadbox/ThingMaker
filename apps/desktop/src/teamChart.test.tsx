@@ -187,7 +187,7 @@ describe("the team chart", () => {
     const picker = screen.getByRole("region", { name: "Add a helper" });
     const opus = within(picker).getByRole("button", { name: /Opus 5.5/ });
     expect(within(opus).getByText("All-rounder")).toBeTruthy();
-    expect(within(opus).getByText("Smart")).toBeTruthy();
+    expect(within(opus).getByRole("img", { name: /^Smart:/ })).toBeTruthy();
     expect(within(picker).getByText(/Measured by Artificial Analysis/)).toBeTruthy();
   });
 
@@ -195,7 +195,7 @@ describe("the team chart", () => {
     draw();
     const picker = screen.getByRole("region", { name: "Add a helper" });
     const card = within(picker).getByRole("button", { name: /Haiku 5.5/ }).closest(".model-card") as HTMLElement;
-    fireEvent.click(within(card).getByRole("button", { name: "high" }));
+    fireEvent.change(within(card).getByRole("slider", { name: "Effort" }), { target: { value: "2" } });
     fireEvent.click(within(card).getByRole("button", { name: /Add to the team/ }));
     expect(combo.workers[1]).toMatchObject({ provider: "claude", model: "haiku", effort: "high", capabilities: ["code"] });
     expect("account" in combo.workers[1]!).toBe(false);
@@ -255,7 +255,7 @@ describe("model profiles", () => {
 
   it("move the smarts score with the effort, where that effort was measured", () => {
     const opus = profileFor({ id: "opus", name: "Opus 5.5" })!.profile;
-    expect(scoreRows(opus, "low")).toMatchObject({ atEffort: "low", rows: [{ key: "intelligence", value: "35" }, {}, {}, {}] });
+    expect(scoreRows(opus, "low")).toMatchObject({ atEffort: "low", rows: [{ key: "intelligence", value: "35" }, {}, { key: "art", value: "1818 Elo" }, {}, {}] });
     expect(scoreRows(opus).rows[0]?.value).toBe("59");
     expect(effortInId("gemini-4-neon-high")).toBe("high");
     expect(effortInId("opus")).toBeUndefined();

@@ -5,7 +5,7 @@
  * below the chart. Controlled: it edits an orchestrator and a combo and
  * hands both back.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { ACCOUNT_PROVIDERS, DEFAULT_AGENT_CHAT, ORCHESTRATOR_PROVIDERS, PROVIDERS, PROVIDER_LABELS, WORKER_CAPABILITIES, isLocalImageModel, withAgentChat, type AgentChat, type Combo, type OrchestratorChoice, type Provider, type ProviderModel, type WorkerSlot } from "@thingmaker/contracts";
 import { api } from "../ipc";
 import { useStore } from "../store";
@@ -18,7 +18,7 @@ import { IconAgents, IconBolt, IconCode, IconDoc, IconExport, IconEyeCheck, Icon
 import { CatalogExport } from "./CatalogExport";
 import { IS_REMOTE } from "../remote/mode";
 import { FEATURES } from "../features";
-import { AccountSelect, ModelScores, ScoresSource, accountChip, useAccounts } from "./ModelProfile";
+import { AccountSelect, ModelScores, ScoresSource, accountChip, useAccounts, ArtScore } from "./ModelProfile";
 import { effortInId } from "../modelProfiles";
 import { t } from "../i18n";
 
@@ -122,17 +122,15 @@ function EffortSwitch({ model, value, onChange }: { model: ProviderModel | undef
   const efforts = model?.efforts ?? [];
   if (!model) return <span className="small muted">{value ? t("{effort}, kept as it was: the provider does not list this model now.", { effort: value }) : t("The provider does not list this model now.")}</span>;
   if (efforts.length === 0) return <span className="small muted">{t("This model has one effort.")}</span>;
+  // A slider: leftmost is the provider's default, then each effort, low to high.
+  const steps: (string | undefined)[] = [undefined, ...efforts];
+  const at = Math.max(0, steps.indexOf(value));
+  const name = value ?? t("Default");
   return (
-    <div aria-label={t("Effort")} className="chart-seg" role="group">
-      <button aria-pressed={!value} className={!value ? "on" : ""} onClick={() => onChange(undefined)} type="button">
-        {t("Default")}
-      </button>
-      {efforts.map((effort) => (
-        <button aria-pressed={value === effort} className={value === effort ? "on" : ""} key={effort} onClick={() => onChange(effort)} type="button">
-          {effort}
-        </button>
-      ))}
-    </div>
+    <span className="effort-slider">
+      <input aria-label={t("Effort")} aria-valuetext={name} max={steps.length - 1} min={0} onChange={(event) => onChange(steps[Number(event.target.value)])} step={1} style={{ "--at": `${(at / (steps.length - 1)) * 100}%` } as CSSProperties} type="range" value={at} />
+      <span className="effort-slider-value">{name}</span>
+    </span>
   );
 }
 
@@ -283,7 +281,10 @@ function ModelPicker({
                           {model?.needsCredits && <span className="chart-badge credits">{t("credits")}</span>}
                         </span>
                         {image ? (
-                          <span className="small muted">{[localKindLabel("image"), localFacts(model?.description)].filter(Boolean).join(" · ")}</span>
+                          <>
+                            <span className="small muted">{[localKindLabel("image"), localFacts(model?.description)].filter(Boolean).join(" · ")}</span>
+                            <ArtScore model={model} />
+                          </>
                         ) : model ? (
                           <ModelScores effort={effort ?? effortInId(model.id)} model={model} />
                         ) : (
@@ -294,7 +295,6 @@ function ModelPicker({
                         <div className="model-card-controls">
                           {efforts.length > 0 && (
                             <div className="field model-card-field">
-                              <span className="small muted">{t("Effort")}</span>
                               <EffortSwitch model={model} onChange={(next) => set({ effort: next })} value={effort} />
                             </div>
                           )}

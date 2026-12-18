@@ -13,6 +13,13 @@
  * - `cost`: dollars per benchmark task at the highest effort (API prices; a
  *   subscription does not bill this, but it tracks how fast a plan is spent).
  *
+ * - `design` ("art" in the boxes) is the one number from elsewhere: arena.ai's
+ *   WebDev leaderboard (blind human votes on which rendered result looks and
+ *   works better), read 2026-12-18, at the effort arena.ai lists.
+ *
+ * Image models are rated apart (`artFor`): Artificial Analysis's text-to-image
+ * arena, also blind votes.
+ *
  * A model is matched by the words in its id and name, never by an exact id,
  * since each provider names the same model its own way (`opus`,
  * `claude-opus-5-5`, `gemini-4-neon-high`). A version that was not measured
@@ -46,6 +53,8 @@ export type ModelProfile = {
   speed: number;
   /** Dollars per task at the highest effort. */
   cost: number;
+  /** arena.ai WebDev score: how people rate the look of what it builds, in blind votes. Unset when not read. */
+  design?: number;
   /** Superseded by a newer model of its family. */
   superseded?: boolean;
 };
@@ -54,20 +63,20 @@ type Entry = ModelProfile & { family: RegExp; version?: RegExp };
 
 // Newest first within a family: a version nobody measured falls back to the first of its family.
 const ENTRIES: Entry[] = [
-  { family: /fable/, version: /5[-. ]2/, rated: "Claude Fable 5.2", kind: "deep", bestAt: "Hardest problems and long agentic work. Slowest and priciest.", intelligence: 65, byEffort: { low: 54, medium: 56, high: 62, xhigh: 62, max: 65 }, coding: 61.6, speed: 109, cost: 26.54 },
-  { family: /fable/, version: /5[-. ]1/, rated: "Claude Fable 5.1", kind: "old", bestAt: "Older Fable: scores lower than 5.2 and costs more.", intelligence: 50, coding: 53.5, speed: 90, cost: 10.85, superseded: true },
-  { family: /opus/, version: /5[-. ]5/, rated: "Claude Opus 5.5", kind: "allround", bestAt: "Strong all-rounder for code and planning at well under half Fable's cost.", intelligence: 59, byEffort: { low: 35, medium: 48, high: 52, xhigh: 58, max: 59 }, coding: 59.1, speed: 116, cost: 10.04 },
-  { family: /sonnet/, version: /5[-. ]5/, rated: "Claude Sonnet 5.5", kind: "value", bestAt: "Everyday coding: near the top on terminal tasks at a mid price.", intelligence: 55, byEffort: { low: 26, medium: 31, high: 41, xhigh: 50, max: 55 }, coding: 65.2, speed: 149, cost: 10.02 },
-  { family: /haiku/, version: /5[-. ]5/, rated: "Claude Haiku 5.5", kind: "fast", bestAt: "Fastest and cheapest Claude. Small, simple jobs; weak on hard tasks.", intelligence: 37, byEffort: { low: 19, medium: 25, high: 30, xhigh: 35, max: 37 }, coding: 33.3, speed: 260, cost: 1.87 },
-  { family: /astra/, version: /6[-. ]3/, rated: "GPT-6.3 Astra", kind: "web", bestAt: "Web and front-end work; near the top overall at a quarter of Fable's cost.", intelligence: 64, byEffort: { low: 43, medium: 57, high: 61, xhigh: 62, max: 64 }, coding: 63.6, speed: 58, cost: 6.13 },
-  { family: /astra/, version: /6[-. ]2/, rated: "GPT-6.2 Astra", kind: "web", bestAt: "Web and front-end work. Replaced by 6.3 Astra.", intelligence: 62, coding: 64.6, speed: 55, cost: 4.0, superseded: true },
-  { family: /sol/, version: /6[-. ]2/, rated: "GPT-6.2 Sol", kind: "value", bestAt: "Best value for coding: solid results at about a dollar a task.", intelligence: 57, byEffort: { low: 41, medium: 52, high: 55, xhigh: 56, max: 57 }, coding: 60.1, speed: 63, cost: 1.01 },
-  { family: /sol/, version: /6[-. ]1/, rated: "GPT-6.1 Sol", kind: "old", bestAt: "Older Sol: slower than 6.2 Sol for the same price.", intelligence: 55, coding: 56.6, speed: 38, cost: 1.46, superseded: true },
-  { family: /terra/, version: /6[-. ]1/, rated: "GPT-6.1 Terra", kind: "facts", bestAt: "Budget mid-tier that sticks to the facts. Slow at high effort.", intelligence: 51, byEffort: { low: 29, medium: 38, high: 43, xhigh: 45, max: 51 }, coding: 56.6, speed: 55, cost: 0.96 },
+  { family: /fable/, version: /5[-. ]2/, rated: "Claude Fable 5.2", kind: "deep", bestAt: "Hardest problems and long agentic work. Slowest and priciest.", intelligence: 65, byEffort: { low: 54, medium: 56, high: 62, xhigh: 62, max: 65 }, coding: 61.6, speed: 109, cost: 26.54, design: 1817 },
+  { family: /fable/, version: /5[-. ]1/, rated: "Claude Fable 5.1", kind: "old", bestAt: "Older Fable: scores lower than 5.2 and costs more.", intelligence: 50, coding: 53.5, speed: 90, cost: 10.85, superseded: true, design: 1743 },
+  { family: /opus/, version: /5[-. ]5/, rated: "Claude Opus 5.5", kind: "allround", bestAt: "Strong all-rounder for code and planning at well under half Fable's cost.", intelligence: 59, byEffort: { low: 35, medium: 48, high: 52, xhigh: 58, max: 59 }, coding: 59.1, speed: 116, cost: 10.04, design: 1818 },
+  { family: /sonnet/, version: /5[-. ]5/, rated: "Claude Sonnet 5.5", kind: "value", bestAt: "Everyday coding: near the top on terminal tasks at a mid price.", intelligence: 55, byEffort: { low: 26, medium: 31, high: 41, xhigh: 50, max: 55 }, coding: 65.2, speed: 149, cost: 10.02, design: 1771 },
+  { family: /haiku/, version: /5[-. ]5/, rated: "Claude Haiku 5.5", kind: "fast", bestAt: "Fastest and cheapest Claude. Small, simple jobs; weak on hard tasks.", intelligence: 37, byEffort: { low: 19, medium: 25, high: 30, xhigh: 35, max: 37 }, coding: 33.3, speed: 260, cost: 1.87, design: 1595 },
+  { family: /astra/, version: /6[-. ]3/, rated: "GPT-6.3 Astra", kind: "web", bestAt: "Web and front-end work; near the top overall at a quarter of Fable's cost.", intelligence: 64, byEffort: { low: 43, medium: 57, high: 61, xhigh: 62, max: 64 }, coding: 63.6, speed: 58, cost: 6.13, design: 1949 },
+  { family: /astra/, version: /6[-. ]2/, rated: "GPT-6.2 Astra", kind: "web", bestAt: "Web and front-end work. Replaced by 6.3 Astra.", intelligence: 62, coding: 64.6, speed: 55, cost: 4.0, superseded: true, design: 1776 },
+  { family: /sol/, version: /6[-. ]2/, rated: "GPT-6.2 Sol", kind: "value", bestAt: "Best value for coding: solid results at about a dollar a task.", intelligence: 57, byEffort: { low: 41, medium: 52, high: 55, xhigh: 56, max: 57 }, coding: 60.1, speed: 63, cost: 1.01, design: 1755 },
+  { family: /sol/, version: /6[-. ]1/, rated: "GPT-6.1 Sol", kind: "old", bestAt: "Older Sol: slower than 6.2 Sol for the same price.", intelligence: 55, coding: 56.6, speed: 38, cost: 1.46, superseded: true, design: 1750 },
+  { family: /terra/, version: /6[-. ]1/, rated: "GPT-6.1 Terra", kind: "facts", bestAt: "Budget mid-tier that sticks to the facts. Slow at high effort.", intelligence: 51, byEffort: { low: 29, medium: 38, high: 43, xhigh: 45, max: 51 }, coding: 56.6, speed: 55, cost: 0.96, design: 1692 },
   { family: /luna/, version: /6(?![-. ]\d)/, rated: "GPT-6 Luna", kind: "fast", bestAt: "Cheapest and quickest for small edits. Not for hard coding.", intelligence: 28, byEffort: { low: 10, medium: 18, high: 21, xhigh: 23, max: 28 }, coding: 12.6, speed: 142, cost: 0.2 },
-  { family: /neon/, version: /4/, rated: "Gemini 4 Neon", kind: "allround", bestAt: "Google's best for coding agents: fast, and rarely makes things up.", intelligence: 62, byEffort: { low: 44, medium: 55, high: 60, xhigh: 62 }, coding: 65.2, speed: 122, cost: 6.44 },
-  { family: /carbon/, version: /4/, rated: "Gemini 4 Carbon", kind: "deep", bestAt: "Top score on terminal tasks; slower than Neon.", intelligence: 60, byEffort: { low: 54, medium: 58, high: 60 }, coding: 66.2, speed: 81, cost: 7.76 },
-  { family: /hydrogen/, version: /4/, rated: "Gemini 4 Hydrogen", kind: "fast", bestAt: "Fast and cheap, and rarely makes things up.", intelligence: 54, byEffort: { low: 27, medium: 41, high: 51, xhigh: 54 }, coding: 55.1, speed: 188, cost: 3.16 },
+  { family: /neon/, version: /4/, rated: "Gemini 4 Neon", kind: "allround", bestAt: "Google's best for coding agents: fast, and rarely makes things up.", intelligence: 62, byEffort: { low: 44, medium: 55, high: 60, xhigh: 62 }, coding: 65.2, speed: 122, cost: 6.44, design: 1758 },
+  { family: /carbon/, version: /4/, rated: "Gemini 4 Carbon", kind: "deep", bestAt: "Top score on terminal tasks; slower than Neon.", intelligence: 60, byEffort: { low: 54, medium: 58, high: 60 }, coding: 66.2, speed: 81, cost: 7.76, design: 1758 },
+  { family: /hydrogen/, version: /4/, rated: "Gemini 4 Hydrogen", kind: "fast", bestAt: "Fast and cheap, and rarely makes things up.", intelligence: 54, byEffort: { low: 27, medium: 41, high: 51, xhigh: 54 }, coding: 55.1, speed: 188, cost: 3.16, design: 1701 },
   { family: /argon/, version: /4/, rated: "Gemini 4 Argon", kind: "facts", bestAt: "Most factually reliable. Weak on hard coding.", intelligence: 51, coding: 58.1, speed: 85, cost: 7.06 },
   { family: /flash/, version: /3[-. ]8/, rated: "Gemini 3.8 Flash", kind: "old", bestAt: "Older quick model. Replaced by Hydrogen.", intelligence: 31, byEffort: { low: 22, medium: 30, high: 31 }, coding: 18.2, speed: 127, cost: 3.02, superseded: true },
 ];
@@ -80,6 +89,26 @@ export const PROFILE_BEST = {
   cheapest: Math.min(...ENTRIES.map((entry) => entry.cost)),
   dearest: Math.max(...ENTRIES.map((entry) => entry.cost)),
 } as const;
+
+/** arena.ai WebDev, 172 models: the top score, and the lowest one read (not confirmed as the last place). */
+export const DESIGN_RANGE = { top: 1949, bottom: 1193 } as const;
+
+/** Artificial Analysis text-to-image arena (AA-Image-T2I v2.1, 86 models), read 2026-12-18. */
+export const IMAGE_RANGE = { top: 1266, bottom: 743 } as const;
+const IMAGE_ELO: [RegExp, string, number][] = [
+  [/flux.?2.*klein.*9b/, "FLUX.2 [klein] 9B", 929],
+  [/flux.?2.*klein/, "FLUX.2 [klein] 4B", 835],
+  [/z-?image.*turbo/, "Z-Image Turbo", 935],
+];
+
+/** How good an image model's pictures are, by blind votes; null when it was not rated. */
+export function artFor(model: { id: string; name: string } | undefined): { rated: string; elo: number; fill: number } | null {
+  if (!model) return null;
+  const text = `${model.id} ${model.name}`.toLowerCase();
+  const found = IMAGE_ELO.find(([pattern]) => pattern.test(text));
+  if (!found) return null;
+  return { rated: found[1], elo: found[2], fill: Math.max(0.04, (found[2] - IMAGE_RANGE.bottom) / (IMAGE_RANGE.top - IMAGE_RANGE.bottom)) };
+}
 
 /** What a model is good at; null when nobody measured it or its family. `exact` is false when the numbers are a sibling version's. */
 export function profileFor(model: { id: string; name: string } | undefined): { profile: ModelProfile; exact: boolean } | null {
@@ -103,7 +132,7 @@ export function effortInId(id: string | undefined): string | undefined {
   return id ? /-(low|medium|high|xhigh|max)(?:\[.*\])?$/i.exec(id)?.[1]?.toLowerCase() : undefined;
 }
 
-export type ScoreRow = { key: "intelligence" | "coding" | "speed" | "cost"; value: string; /** 0 to 1: how full its bar is. For cost, fuller is cheaper. */ fill: number };
+export type ScoreRow = { key: "intelligence" | "coding" | "art" | "speed" | "cost"; value: string; /** 0 to 1: how full its bar is. For cost, fuller is cheaper. */ fill: number };
 
 /** A profile as four scores, the intelligence one at `effort` when that effort was measured. */
 export function scoreRows(profile: ModelProfile, effort?: string): { rows: ScoreRow[]; atEffort: string | null } {
@@ -116,6 +145,7 @@ export function scoreRows(profile: ModelProfile, effort?: string): { rows: Score
     rows: [
       { key: "intelligence", value: String(intelligence), fill: clamp(intelligence / PROFILE_BEST.intelligence) },
       { key: "coding", value: `${Math.round(profile.coding)}%`, fill: clamp(profile.coding / PROFILE_BEST.coding) },
+      ...(profile.design ? [{ key: "art" as const, value: `${profile.design} Elo`, fill: clamp((profile.design - DESIGN_RANGE.bottom) / (DESIGN_RANGE.top - DESIGN_RANGE.bottom)) }] : []),
       { key: "speed", value: `${profile.speed} t/s`, fill: clamp(profile.speed / PROFILE_BEST.speed) },
       { key: "cost", value: `$${profile.cost < 10 ? profile.cost.toFixed(2) : Math.round(profile.cost)}`, fill: clamp((Math.log(PROFILE_BEST.dearest) - Math.log(profile.cost)) / span) },
     ],

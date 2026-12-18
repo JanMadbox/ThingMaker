@@ -18,7 +18,7 @@ export const teamModels: Record<string, string> = {
   "No independent scores yet": "Aún sin puntuaciones independientes",
   "Smarts at {effort} effort.": "Inteligencia con esfuerzo {effort}.",
   "Scores are {rated}'s: this version was not measured.": "Las puntuaciones son de {rated}: esta versión no se ha medido.",
-  "Rings: smarts and coding score. Bolts: speed. $: cost, one is cheap and three is expensive. Lit means among the best of all models. Measured by {source}, {date}.": "Anillos: puntuación de inteligencia y de código. Rayos: velocidad. $: coste, uno es barato y tres es caro. Iluminado significa entre los mejores de todos los modelos. Medido por {source}, {date}.",
+  "Measured by {source}, {date}.": "Medido por {source}, {date}.",
   "See the source": "Ver la fuente",
   "Main": "Principal",
   "removed account": "cuenta eliminada",
@@ -39,4 +39,8 @@ export const teamModels: Record<string, string> = {
   "Click someone on the team to change them. Below, every model you can add.": "Haz clic en alguien del equipo para cambiarlo. Debajo, todos los modelos que puedes añadir.",
   "A session started from this team opens on it.": "Una sesión iniciada con este equipo se abre en ella.",
   "Two helpers on the same provider can use different accounts.": "Dos ayudantes del mismo proveedor pueden usar cuentas distintas.",
+  "Looks": "Aspecto",
+  "Pictures": "Imágenes",
+  "How people rate the look of what it builds: blind votes on arena.ai's WebDev board": "Cómo valora la gente el aspecto de lo que construye: votos a ciegas en el tablero WebDev de arena.ai",
+  "How good its pictures are: blind votes in the Artificial Analysis image arena": "Lo buenas que son sus imágenes: votos a ciegas en la arena de imágenes de Artificial Analysis",
 };

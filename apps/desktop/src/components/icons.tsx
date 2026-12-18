@@ -316,3 +316,13 @@ export const IconTemporaryChat = (p: IconProps) => (
     <path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19.2l1.2-4.4A7.5 7.5 0 1 1 20 11.5Z" strokeDasharray="2.4 2.6" />
   </Svg>
 );
+
+/** A brain: how smart a model is. */
+export const IconBrain = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.770 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+    <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.770 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+    <path d="M15 13a4.500 4.500 0 0 1-3-4 4.500 4.500 0 0 1-3 4" />
+  </Svg>
+);
+

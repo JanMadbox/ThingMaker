@@ -3,12 +3,12 @@
  * with its scores (modelProfiles.ts), and which of its provider's accounts a
  * member runs on.
  */
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ACCOUNT_PROVIDERS, type AccountView, type Provider, type ProviderModel } from "@thingmaker/contracts";
 import { api } from "../ipc";
 import { useStore } from "../store";
-import { PROFILE_SOURCE, profileFor, scoreRows, type ProfileKind, type ScoreRow } from "../modelProfiles";
-import { IconAgents, IconBolt, IconCheckCircle, IconCode, IconExternal, IconSpark, IconSummit, IconUndo } from "./icons";
+import { PROFILE_SOURCE, artFor, profileFor, scoreRows, type ProfileKind, type ScoreRow } from "../modelProfiles";
+import { IconAgents, IconBolt, IconBrain, IconCheckCircle, IconCode, IconExternal, IconPalette, IconSpark, IconSummit, IconUndo } from "./icons";
 import { t } from "../i18n";
 
 function KindIcon({ kind, size = 13 }: { kind: ProfileKind; size?: number }) {
@@ -55,6 +55,8 @@ function scoreLabel(key: ScoreRow["key"]): string {
       return t("Smart");
     case "coding":
       return t("Code");
+    case "art":
+      return t("Looks");
     case "speed":
       return t("Fast");
     case "cost":
@@ -68,6 +70,8 @@ function scoreHint(key: ScoreRow["key"]): string {
       return t("Artificial Analysis Intelligence Index, 0 to 100");
     case "coding":
       return t("Terminal-Bench 4.1: agentic coding tasks solved, at its highest effort");
+    case "art":
+      return t("How people rate the look of what it builds: blind votes on arena.ai's WebDev board");
     case "speed":
       return t("Output speed, tokens per second");
     case "cost":
@@ -85,16 +89,37 @@ export function speedLevel(speed: number): 1 | 2 | 3 {
   return speed < 70 ? 1 : speed < 130 ? 2 : 3;
 }
 
-/** A round gauge with the score in the middle. */
-function Ring({ fill, text }: { fill: number; text: string }) {
-  const r = 15;
+/** A round gauge with what it measures in the middle. */
+function Ring({ fill, children }: { fill: number; children: ReactNode }) {
+  const r = 16;
   const around = 2 * Math.PI * r;
   return (
-    <svg className="model-ring" height="38" viewBox="0 0 38 38" width="38">
-      <circle className="model-ring-track" cx="19" cy="19" fill="none" r={r} strokeWidth="4" />
-      <circle className="model-ring-fill" cx="19" cy="19" fill="none" r={r} strokeDasharray={`${around * fill} ${around}`} strokeLinecap="round" strokeWidth="4" transform="rotate(-90 19 19)" />
-      <text dominantBaseline="central" textAnchor="middle" x="19" y="19">{text}</text>
-    </svg>
+    <span className="model-ring">
+      <svg height="40" viewBox="0 0 40 40" width="40">
+        <circle className="model-ring-track" cx="20" cy="20" fill="none" r={r} strokeWidth="4" />
+        <circle className="model-ring-fill" cx="20" cy="20" fill="none" r={r} strokeDasharray={`${around * fill} ${around}`} strokeLinecap="round" strokeWidth="4" transform="rotate(-90 20 20)" />
+      </svg>
+      <span className="model-ring-icon">{children}</span>
+    </span>
+  );
+}
+
+/** An image model's box: one gauge for how good its pictures are. */
+export function ArtScore({ model }: { model: ProviderModel | undefined }) {
+  const art = artFor(model);
+  if (!art) return null;
+  return (
+    <span className="model-profile">
+      <span className="model-meters">
+        <span aria-label={`${t("Pictures")}: ${art.elo} Elo`} className="model-meter" role="img" title={`${art.elo} Elo · ${t("How good its pictures are: blind votes in the Artificial Analysis image arena")}`}>
+          <span aria-hidden="true" className="model-meter-graphic">
+            <Ring fill={art.fill}>
+              <IconPalette size={16} />
+            </Ring>
+          </span>
+        </span>
+      </span>
+    </span>
   );
 }
 
@@ -123,8 +148,8 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
         {rows.map((row) => (
           <span aria-label={`${scoreLabel(row.key)}: ${row.value}`} className={`model-meter model-meter-${row.key} ${row.fill >= STANDS_OUT ? "top" : ""}`} key={row.key} role="img" title={`${row.value} · ${scoreHint(row.key)}`}>
             <span aria-hidden="true" className="model-meter-graphic">
-              {row.key === "intelligence" || row.key === "coding" ? (
-                <Ring fill={row.fill} text={row.value.replace("%", "")} />
+              {row.key === "intelligence" || row.key === "coding" || row.key === "art" ? (
+                <Ring fill={row.fill}>{row.key === "intelligence" ? <IconBrain size={16} /> : row.key === "coding" ? <IconCode size={16} /> : <IconPalette size={16} />}</Ring>
               ) : row.key === "speed" ? (
                 [1, 2, 3].map((step) => (
                   <span className={step <= speedLevel(profile.speed) ? "on" : ""} key={step}>
@@ -139,7 +164,6 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
                 ))
               )}
             </span>
-            <span aria-hidden="true" className="model-meter-label">{scoreLabel(row.key)}</span>
           </span>
         ))}
       </span>
@@ -151,7 +175,7 @@ export function ModelScores({ model, effort, compact = false }: { model: Provide
 export function ScoresSource() {
   return (
     <p className="small muted model-source">
-      {t("Rings: smarts and coding score. Bolts: speed. $: cost, one is cheap and three is expensive. Lit means among the best of all models. Measured by {source}, {date}.", { source: PROFILE_SOURCE.name, date: PROFILE_SOURCE.read })}{" "}
+      {t("Measured by {source}, {date}.", { source: PROFILE_SOURCE.name, date: PROFILE_SOURCE.read })}{" "}
       <button className="link small" onClick={() => void api.openExternal(PROFILE_SOURCE.url).catch(() => undefined)} type="button">
         <IconExternal size={11} /> {t("See the source")}
       </button>

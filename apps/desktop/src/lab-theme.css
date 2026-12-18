@@ -1,0 +1,304 @@
+/* ThingMaker Lab look: the "tiles" language of Jan's app family (app-kit).
+   One app colour tints every surface, cards are borderless with big corners,
+   controls are pills, type is Figtree, and pages use the whole width.
+   Loaded after styles.css, so upstream's sheet stays untouched and merges
+   stay easy: this file only remaps its variables and softens its shapes. */
+
+@font-face {
+  font-family: Figtree;
+  src: url("./figtree.woff2") format("woff2");
+  font-weight: 400 800;
+}
+
+:root {
+  --c: #6b4bd8;
+  --bg: color-mix(in oklab, var(--c) 14%, #0e1014);
+  --panel: color-mix(in oklab, var(--c) 9%, #1b1e24);
+  --panel-2: color-mix(in oklab, var(--c) 18%, #1f232a);
+  --panel-3: color-mix(in oklab, var(--c) 30%, #232730);
+  --sidebar: color-mix(in oklab, var(--bg) 55%, var(--panel));
+  --border: color-mix(in srgb, #fff 7%, transparent);
+  --border-strong: color-mix(in srgb, #fff 13%, transparent);
+  --text: #f0f2f6;
+  --text-2: #cfd4dc;
+  --muted: #a9b1be;
+  --accent: color-mix(in oklab, var(--c) 52%, #fff);
+  --accent-soft: color-mix(in oklab, var(--c) 34%, transparent);
+  --focus: color-mix(in oklab, var(--c) 45%, #fff);
+  --warn: #eeb15c;
+  --error: #ff9489;
+  --ok: #62cf9f;
+  --radius: 16px;
+  --radius-sm: 11px;
+  --sans: Figtree, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  font-size: 13.5px;
+}
+
+h1,
+h2 {
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+/* ---------- Shell ---------- */
+
+.sidebar {
+  border-right-color: color-mix(in oklab, var(--c) 14%, var(--border));
+}
+
+.topbar {
+  border-bottom: 0;
+}
+
+/* Pages fill the width: wide and ultrawide screens show more, not a column. */
+.panel {
+  max-width: none;
+  padding: 20px 28px 28px;
+}
+
+/* ---------- Controls: pills ---------- */
+
+.button {
+  border: 0;
+  border-radius: 999px;
+  background: var(--panel-2);
+  padding: 7px 14px;
+  font-weight: 600;
+}
+
+.button:hover {
+  background: var(--panel-3);
+}
+
+.button-primary {
+  background: var(--c);
+  color: #fff;
+}
+
+.button-primary:hover {
+  background: color-mix(in oklab, var(--c) 82%, #fff);
+}
+
+.button-small,
+.button.small {
+  padding: 4px 11px;
+}
+
+.icon-button {
+  border-radius: 50%;
+}
+
+.chip {
+  border: 0;
+  padding: 2px 10px;
+  font-weight: 600;
+}
+
+.chip-accent,
+.chip-on {
+  background: var(--c);
+  color: #fff;
+}
+
+.input,
+.textarea,
+.select {
+  border-radius: 12px;
+  border-color: var(--border-strong);
+  background-color: var(--panel);
+}
+
+.select {
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
+.tab {
+  border-radius: 999px;
+}
+
+.modal {
+  border: 0;
+  border-radius: 24px;
+}
+
+/* ---------- Teams ---------- */
+
+.teams-list {
+  position: sticky;
+  top: 0;
+}
+
+.teams-item,
+.teams-starter {
+  border: 0;
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.teams-item.selected {
+  background: var(--c);
+  color: #fff;
+}
+
+.teams-item.selected .muted {
+  color: color-mix(in srgb, #fff 80%, transparent);
+}
+
+.chart-canvas {
+  border: 0;
+  border-radius: 24px;
+}
+
+.chart-picker,
+.member-resources {
+  border: 0;
+  box-shadow: none;
+  padding-block: 4px;
+}
+
+/* Providers stack; each one's models flow in a row of tiles across the width. */
+.chart-picker-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.model-cards {
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 12px;
+}
+
+.model-card {
+  border: 0;
+  border-radius: 20px;
+  background: var(--panel);
+  align-content: space-between;
+}
+
+.model-card:hover {
+  background: color-mix(in oklab, var(--panel) 90%, var(--accent));
+}
+
+.model-card.suggested {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ok) 55%, transparent);
+}
+
+.model-card.current {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.model-card .model-card-main {
+  padding: 14px 16px 10px;
+  gap: 10px;
+}
+
+.model-card .model-card-main:hover {
+  background: transparent;
+}
+
+.model-card .chart-pick-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.model-card-controls {
+  border-top: 0;
+  background: transparent;
+  padding: 0 16px 14px;
+}
+
+/* What a model stands out at: a small tag, not a full-width band. */
+.model-kind {
+  align-self: flex-start;
+  width: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 600;
+}
+
+.model-meters {
+  display: flex;
+  grid-template-columns: none;
+  gap: 8px;
+  align-items: center;
+}
+
+.model-meter {
+  flex-direction: row;
+}
+
+.model-meter-speed {
+  margin-left: auto;
+}
+
+.model-ring {
+  position: relative;
+  display: inline-grid !important;
+  place-items: center;
+  opacity: 1 !important;
+}
+
+.model-ring-icon {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+
+.model-meter.top .model-ring-icon {
+  color: var(--accent);
+}
+
+.model-meter-graphic {
+  height: 40px;
+}
+
+.model-cards {
+  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
+}
+
+/* Effort as a slider: left is the provider's default, right is the most effort. */
+.effort-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 150px;
+}
+
+.effort-slider input[type="range"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1;
+  min-width: 70px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--at, 0%), var(--panel-3) var(--at, 0%));
+  cursor: pointer;
+}
+
+.effort-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+}
+
+.effort-slider-value {
+  min-width: 52px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: capitalize;
+}
+
+.model-card-field {
+  flex: 1 1 100%;
+}
