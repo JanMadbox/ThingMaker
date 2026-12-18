@@ -70,4 +70,11 @@ export const teamModels: Record<string, string> = {
   "{percent} of 100 used": "{percent} de 100 usado",
   "{percent} of 100 used of your plan for this model ({window})": "{percent} de 100 usado de tu plan para este modelo ({window})",
   "The average of how much each account has used of its tightest limit. 0 is nothing used, 100 is all of it.": "La media de cuánto ha usado cada cuenta de su límite más ajustado. 0 es nada usado, 100 es todo.",
+  "Auto team": "Equipo automático",
+  "Helpers are picked for you: the best model for each kind of work, among the providers you allow and with usage left. The model you chose leads.": "Los ayudantes se eligen por ti: el mejor modelo para cada tipo de trabajo, entre los proveedores que permites y con uso disponible. El modelo que elegiste lidera.",
+  "Providers for the auto team: {count} of {all}": "Proveedores para el equipo automático: {count} de {all}",
+  "Where the auto team may put helpers": "Dónde puede poner ayudantes el equipo automático",
+  "No providers": "Sin proveedores",
+  "Helpers may run on": "Los ayudantes pueden usar",
+  "Skills": "Skills",
 };

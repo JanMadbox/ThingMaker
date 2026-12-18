@@ -82,7 +82,7 @@ describe("a project's home", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     expect(openSessionWithPreset).toHaveBeenCalledWith("w1", preset, undefined);
     fireEvent.click(screen.getByRole("button", { name: "Big Brain" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "No team" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "No team" }));
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     expect(openSession).toHaveBeenCalledWith("w1", { mode: "new" }, "claude", {});
     expect(useStore.getState().projectTeamPresetIds).toEqual({ w1: preset.id });
@@ -106,7 +106,7 @@ describe("a project's home", () => {
     const openSessionWithPreset = vi.fn(async () => undefined);
     useStore.setState({ openSessionWithPreset } as never);
     render(<WorkspaceView workspaceId="w1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Set team" }));
+    fireEvent.click(screen.getByRole("button", { name: "Auto team" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Big Brain" }));
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     expect(openSessionWithPreset).toHaveBeenCalledWith("w1", preset, undefined);
@@ -130,7 +130,7 @@ describe("a project's home", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     expect(openSession).toHaveBeenCalledWith("w1", { mode: "new" }, "local", { model: "@agent/qwen2.5-coder:7b" });
     calls.api.memberResources = vi.fn(async () => ({ entries: [{ name: "probe", id: "skill:user:probe", kind: "skill", group: "user", available: true }], notes: [] }));
-    fireEvent.click(screen.getByText("Skills and connections", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Skills/ }));
     fireEvent.change(screen.getByLabelText("Harness"), { target: { value: "codex" } });
     fireEvent.change(screen.getByLabelText("Resource mode"), { target: { value: "custom" } });
     fireEvent.click(await screen.findByRole("checkbox", { name: "probe" }));
@@ -171,7 +171,7 @@ describe("a project's home", () => {
     } as never);
     calls.api.memberResources = vi.fn(async () => ({ entries: [{ name: "Local images", id: "mcp:builtin:local-images", kind: "mcp", group: "builtin", available: true }], notes: [] }));
     render(<WorkspaceView workspaceId="w1" />);
-    fireEvent.click(screen.getByText("Skills and connections", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Skills/ }));
     expect(screen.getByText(/Includes Local images/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Resource mode"), { target: { value: "custom" } });
     fireEvent.click(screen.getByRole("button", { name: /MCPs/ }));

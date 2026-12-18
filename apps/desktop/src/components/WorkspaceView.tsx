@@ -4,7 +4,7 @@ import { useVoiceInput } from "./VoiceInput";
  * it, and the rest (what agents read here, the workspace's details) folded
  * into rows that say what is inside before they are opened.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { PROVIDERS, PROVIDER_LABELS, isLocalImageModel, parseLocalModel, type Provider, type ProviderModel, type SessionRecord, type TeamPreset } from "@thingmaker/contracts";
 import { projectTeamPreset, startingProvider, useStore } from "../store";
 import { api } from "../ipc";
@@ -15,7 +15,11 @@ import { WipeDialog } from "./WipeDialog";
 import { RenameFolderDialog } from "./RenameFolderDialog";
 import { ProviderMark } from "./ProviderMark";
 import { relative, RowMenu, type Row } from "./Sidebar";
-import { IconArrowUp, IconBranch, IconCheck, IconChevron, IconDots } from "./icons";
+import { IconArrowUp, IconBranch, IconCheck, IconChevron, IconDots, IconPlug, IconSpark } from "./icons";
+import { allowedSources, autoSources, buildAutoTeam, type AutoSource } from "../autoTeam";
+import { usableProviders } from "../teamRoles";
+import { useAccounts } from "./ModelProfile";
+import { ProviderLogo } from "./ProviderLogo";
 import { t } from "../i18n";
 import { MemberResources } from "./MemberResources";
 import type { MemberResourceSelection } from "@thingmaker/contracts";
@@ -214,7 +218,7 @@ export function StartBox({
   initialPreset?: TeamPreset | null;
   onStarted?: () => void;
   placeholder?: string;
-  /** A quick chat: no team choice, and the Temporary switch in the bar. */
+  /** A quick chat: the Temporary switch in the bar, and no project team to start on. */
   quick?: boolean;
 }) {
   const providers = useStore((s) => s.providers);
@@ -228,9 +232,17 @@ export function StartBox({
   const [provider, setProvider] = useState<Provider | null>(null);
   const [model, setModel] = useState<string | null>(null);
   const projectPreset = useStore((s) => quick ? undefined : projectTeamPreset(s, workspaceId));
-  const [presetChoice, setPresetChoice] = useState<TeamPreset | null>();
-  const defaultPreset = initialPreset === undefined ? projectPreset ?? null : initialPreset;
-  const preset = presetChoice === undefined ? defaultPreset : presetChoice;
+  // The team a session starts with: a saved one, none, or (unless told otherwise) the auto team.
+  const [teamChoice, setTeamChoice] = useState<TeamPreset | "auto" | null>();
+  const defaultTeam = initialPreset === undefined ? projectPreset ?? "auto" : initialPreset;
+  const team = teamChoice === undefined ? defaultTeam : teamChoice;
+  const preset = team === "auto" ? null : team;
+  const accounts = useAccounts();
+  const catalogs = useStore((s) => s.providerModels);
+  const quotas = useStore((s) => s.quotas);
+  const autoOff = useStore((s) => s.uiPrefs.autoTeamOff);
+  const setUiPrefs = useStore((s) => s.setUiPrefs);
+  const sources = useMemo(() => autoSources(usableProviders(providers), accounts), [providers, accounts]);
   const input = useRef<HTMLTextAreaElement>(null);
   const chosen = provider ?? startingProvider(providers);
   const selectedModel = model ?? defaults[chosen]?.model;
@@ -238,6 +250,8 @@ export function StartBox({
   // Claude Code and Codex sessions choose their skills and connections too
   // (Local images among them); a team's lead has its own in the team.
   const cloudAgent = !preset && (chosen === "claude" || chosen === "codex");
+  // A model that only makes pictures leads nobody.
+  const auto = team === "auto" && !isLocalImageModel(selectedModel);
   const [resources, setResources] = useState<MemberResourceSelection>();
   // A selection belongs to one provider's resources.
   useEffect(() => setResources(undefined), [chosen]);
@@ -263,7 +277,11 @@ export function StartBox({
     if (preset) {
       if (attachments.length) void openSessionWithPreset(workspaceId, preset, message, attachments);
       else void openSessionWithPreset(workspaceId, preset, message);
-    } else void openSession(workspaceId, { mode: "new" }, chosen, { ...(model ? { model } : {}), ...(message ? { message } : {}), ...((localAgent || cloudAgent) && resources ? { resources } : {}), ...(attachments.length ? { attachments } : {}) });
+    } else {
+      // The auto team is made now, from what each account has left at this moment.
+      const combo = auto ? buildAutoTeam({ catalogs, sources: allowedSources(sources, autoOff), quotas, lead: { provider: chosen, model: selectedModel ?? null } }) : null;
+      void openSession(workspaceId, { mode: "new" }, chosen, { ...(model ? { model } : {}), ...(combo?.workers.length ? { combo } : {}), ...(message ? { message } : {}), ...((localAgent || cloudAgent) && resources ? { resources } : {}), ...(attachments.length ? { attachments } : {}) });
+    }
     for (const file of attachments) removeAttachment(attachmentKey, file.id);
     setText("");
     onStarted?.();
@@ -294,9 +312,6 @@ export function StartBox({
         rows={2}
         value={text}
       />
-      {((localAgent && selectedModel) || cloudAgent) && <details><summary>{t("Skills and connections")}</summary>
-        <MemberResources initialWorkspace={workspaceId} worker={{ name, provider: localAgent ? "local" : chosen, capabilities: [], ...(selectedModel ? { model: selectedModel } : {}), ...(resources ? { resources } : {}) }} onChange={(worker) => { if (localAgent) setModel(worker.model ?? null); setResources(worker.resources); }} />
-      </details>}
       {voice.panel}
       <div className="home-start-bar">
         {preset ? (
@@ -314,7 +329,14 @@ export function StartBox({
             provider={chosen}
           />
         )}
-        {quick ? <span className="composer-spacer" /> : <TeamChoice onEdit={() => setView({ kind: "teams" })} onPick={setPresetChoice} preset={preset} presets={presets} />}
+        <TeamChoice onEdit={() => setView({ kind: "teams" })} onPick={setTeamChoice} presets={presets} team={team} />
+        {auto && <SourcesChoice off={autoOff ?? []} onChange={(next) => void setUiPrefs({ autoTeamOff: next })} sources={sources} />}
+        {((localAgent && selectedModel) || cloudAgent) && (
+          <SkillsChoice count={resources ? resources.skills.length + resources.mcps.length : null}>
+            <MemberResources initialWorkspace={workspaceId} worker={{ name, provider: localAgent ? "local" : chosen, capabilities: [], ...(selectedModel ? { model: selectedModel } : {}), ...(resources ? { resources } : {}) }} onChange={(worker) => { if (localAgent) setModel(worker.model ?? null); setResources(worker.resources); }} />
+          </SkillsChoice>
+        )}
+        <span className="composer-spacer" />
         {quick && <TemporaryChatButton workspaceId={workspaceId} />}
         {voice.mic}
         <button aria-label={t("Start session")} className="send-button send-round home-start-send" disabled={!canStart} onClick={start} title={t("Start session")} type="button">
@@ -410,31 +432,36 @@ function ModelChoice({ provider, model, onPick }: { provider: Provider; model: s
   );
 }
 
-function TeamChoice({ preset, presets, onPick, onEdit }: { preset: TeamPreset | null; presets: TeamPreset[]; onPick: (preset: TeamPreset | null) => void; onEdit: () => void }) {
+function TeamChoice({ team, presets, onPick, onEdit }: { team: TeamPreset | "auto" | null; presets: TeamPreset[]; onPick: (team: TeamPreset | "auto" | null) => void; onEdit: () => void }) {
   const [open, setOpen] = useState(false);
   const close = useMemo(() => () => setOpen(false), []);
   const root = useDismiss(open, close);
-  const pick = (next: TeamPreset | null) => () => {
+  const pick = (next: TeamPreset | "auto" | null) => () => {
     onPick(next);
     setOpen(false);
   };
+  const mark = (on: boolean) => (on ? <IconCheck size={12} /> : <span className="home-choice-slot" />);
   return (
     <div className="model-menu-anchor" ref={root}>
-      <button aria-expanded={open} aria-haspopup="menu" className="model-chip" onClick={() => setOpen(!open)} type="button">
-        <span className="model-chip-model">{preset ? preset.name : t("Set team")}</span>
+      <button aria-expanded={open} aria-haspopup="menu" className="model-chip" onClick={() => setOpen(!open)} title={team === "auto" ? t("Helpers are picked for you: the best model for each kind of work, among the providers you allow and with usage left. The model you chose leads.") : undefined} type="button">
+        {team === "auto" && <IconSpark size={12} />}
+        <span className="model-chip-model">{team === "auto" ? t("Auto team") : team ? team.name : t("No team")}</span>
         <IconChevron open size={11} />
       </button>
       {open && (
         <div className="context-menu home-choice-menu" role="menu">
           <span className="home-choice-label">{t("Start with a team")}</span>
-          {preset && (
-            <button className="context-item" onClick={pick(null)} role="menuitem" type="button">
-              {t("No team")}
-            </button>
-          )}
+          <button aria-checked={team === "auto"} className="context-item context-item-row" onClick={pick("auto")} role="menuitemradio" type="button">
+            {mark(team === "auto")}
+            {t("Auto team")}
+          </button>
+          <button aria-checked={team === null} className="context-item context-item-row" onClick={pick(null)} role="menuitemradio" type="button">
+            {mark(team === null)}
+            {t("No team")}
+          </button>
           {presets.map((entry) => (
             <button
-              aria-checked={preset?.id === entry.id}
+              aria-checked={team !== "auto" && team?.id === entry.id}
               className="context-item context-item-row"
               key={entry.id}
               onClick={pick(entry)}
@@ -445,7 +472,7 @@ function TeamChoice({ preset, presets, onPick, onEdit }: { preset: TeamPreset | 
               })}
               type="button"
             >
-              {preset?.id === entry.id ? <IconCheck size={12} /> : <span className="home-choice-slot" />}
+              {mark(team !== "auto" && team?.id === entry.id)}
               {entry.name}
             </button>
           ))}
@@ -460,6 +487,61 @@ function TeamChoice({ preset, presets, onPick, onEdit }: { preset: TeamPreset | 
           >
             {presets.length === 0 ? t("Make a team…") : t("Edit teams…")}
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Which providers, and which of their accounts, the auto team may put helpers on. */
+function SourcesChoice({ sources, off, onChange }: { sources: AutoSource[]; off: string[]; onChange: (off: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const close = useMemo(() => () => setOpen(false), []);
+  const root = useDismiss(open, close);
+  const on = allowedSources(sources, off);
+  // One logo per provider in use, however many of its accounts are on.
+  const logos = [...new Set(on.map((source) => source.provider))];
+  const toggle = (key: string) => onChange(off.includes(key) ? off.filter((entry) => entry !== key) : [...off, key]);
+  return (
+    <div className="model-menu-anchor" ref={root}>
+      <button aria-expanded={open} aria-haspopup="menu" aria-label={t("Providers for the auto team: {count} of {all}", { count: on.length, all: sources.length })} className="model-chip" onClick={() => setOpen(!open)} title={t("Where the auto team may put helpers")} type="button">
+        {logos.length ? <span className="source-logos">{logos.map((provider) => <ProviderLogo key={provider} provider={provider} size={14} />)}</span> : <span className="model-chip-model">{t("No providers")}</span>}
+        {on.length < sources.length && logos.length > 0 && <span className="model-chip-effort">{on.length}/{sources.length}</span>}
+        <IconChevron open size={11} />
+      </button>
+      {open && (
+        <div className="context-menu home-choice-menu" role="menu">
+          <span className="home-choice-label">{t("Helpers may run on")}</span>
+          {sources.map((source) => (
+            <button aria-checked={!off.includes(source.key)} className="context-item context-item-row" key={source.key} onClick={() => toggle(source.key)} role="menuitemcheckbox" type="button">
+              {off.includes(source.key) ? <span className="home-choice-slot" /> : <IconCheck size={12} />}
+              <ProviderLogo provider={source.provider} size={14} />
+              {PROVIDER_LABELS[source.provider]}
+              {source.label && <span className="muted">· {source.label}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The session's skills and connections, behind a chip beside the others. */
+function SkillsChoice({ count, children }: { count: number | null; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const close = useMemo(() => () => setOpen(false), []);
+  const root = useDismiss(open, close);
+  return (
+    <div className="model-menu-anchor" ref={root}>
+      <button aria-expanded={open} aria-haspopup="dialog" className="model-chip" onClick={() => setOpen(!open)} title={t("Skills and connections")} type="button">
+        <IconPlug size={12} />
+        <span className="model-chip-model">{t("Skills")}</span>
+        {count !== null && <span className="model-chip-effort">{count}</span>}
+        <IconChevron open size={11} />
+      </button>
+      {open && (
+        <div aria-label={t("Skills and connections")} className="context-menu home-choice-menu skills-menu" role="dialog">
+          {children}
         </div>
       )}
     </div>

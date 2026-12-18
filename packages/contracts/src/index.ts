@@ -1893,6 +1893,8 @@ export type UiPrefs = {
    *  turn, or steer it into this one (when the agent can be steered). The
    *  other is one modifier away. */
   followUp: "queue" | "steer";
+  /** The providers (and accounts, as `provider:account`) the auto team may not use. Absent: all are allowed. */
+  autoTeamOff?: string[];
   /** Whether a newer ThingMaker found at startup is offered in a popup. Absent on older saves: on. */
   updateReminder?: boolean;
   /** Save a private, readable context archive on a leader change. Absent means on. */

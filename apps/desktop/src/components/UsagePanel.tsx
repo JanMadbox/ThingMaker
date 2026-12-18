@@ -6,6 +6,7 @@
  * own week included. The line under them says when that limit refills or, when
  * sooner, how long it lasts at the pace so far.
  */
+import { otherAccountQuotas } from "../autoTeam";
 import { useEffect, useState } from "react";
 import { PROVIDERS, PROVIDER_LABELS, type Provider, type QuotaSnapshot, type UsageSnapshot, type UsageWindow } from "@thingmaker/contracts";
 import { api } from "../ipc";
@@ -127,7 +128,10 @@ export function UsagePanel() {
         const [provider, id] = key.split(":") as [Provider, string];
         void api.providerQuota(provider, id)
           .then((quota) => {
-            if (quota && !stopped) setOthers((before) => ({ ...before, [key]: quota }));
+            if (!quota) return;
+            // The auto team weighs these accounts by the same readings.
+            otherAccountQuotas.set(key, quota);
+            if (!stopped) setOthers((before) => ({ ...before, [key]: quota }));
           })
           .catch(() => undefined);
       }
